@@ -67,4 +67,6 @@ npm run agentgraph -- run demo-catalog --execute
 
 ## Code map
 
+The [canvas design brief](docs/canvas-design.md) describes the planned visual workspace and its keyboard, file and execution behavior.
+
 The [task contract](docs/task-schema.md) is implemented in [schema.ts](src/schema.ts), [parser.ts](src/parser.ts) and [dag.ts](src/dag.ts). The [CLI](src/cli.ts) uses the [context assembler](src/context.ts), [dispatcher](src/dispatcher.ts) and [worktree manager](src/worktrees.ts). To add a live adapter, implement [Runner](src/runners/types.ts) and register it in the dispatcher. Tests use disposable repositories and stand-in processes.
