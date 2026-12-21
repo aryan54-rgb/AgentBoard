@@ -30,6 +30,7 @@ Use `npm run agentgraph -- <command>` here. To manage another project, run `node
 | `validate` | Check every node, reference and dependency cycle. |
 | `list` | Print tasks in dependency order with status, runner, progress and readiness. |
 | `context <id>` | Print the scoped prompt for any task, including blocked tasks. |
+| `plan "<idea>" [--runner <name>]` | Ask Claude to split an idea into 2-5 validated task files. Writes nothing on invalid output. |
 | `run <id> [--dry-run]` | Preview the mock dispatch. This is the default. |
 | `run <id> --execute` | Run the selected live CLI in an isolated checkout. |
 | `worktree create <id>` | Prepare or reuse a clean task checkout without starting an agent. |

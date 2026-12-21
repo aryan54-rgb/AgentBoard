@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { parseTask } from "./parser.js";
 import type { Task } from "./schema.js";
 
-function topologicalOrder(nodes: Map<string, Task>): Task[] {
+export function topologicalOrder(nodes: Map<string, Task>): Task[] {
   const ordered: Task[] = [];
   const visited = new Set<string>();
   // Keep the active DFS path explicitly so long chains never exhaust the JS call stack.
