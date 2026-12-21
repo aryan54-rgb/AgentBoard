@@ -12,6 +12,7 @@ interface Frontmatter {
   parent_ids: string[];
   branch: string;
   worktree: string;
+  track?: string;
 }
 
 export interface Task extends Frontmatter {
@@ -37,7 +38,7 @@ export function validateFrontmatter(value: unknown): Frontmatter {
   if (typeof value !== "object" || !value || Array.isArray(value)) {
     throw new Error("Expected a YAML mapping in the frontmatter");
   }
-  const { id, title, status, runner, parent_ids, branch, worktree } = value as Record<string, unknown>;
+  const { id, title, status, runner, parent_ids, branch, worktree, track } = value as Record<string, unknown>;
   if (!isId(id)) throw new Error("Invalid id. Use lowercase letters and digits separated by '-' or '_'");
   if (typeof title !== "string" || !title.trim() || /[\r\n]/.test(title)) {
     throw new Error("title must be a non-empty single-line string");
@@ -51,8 +52,13 @@ export function validateFrontmatter(value: unknown): Frontmatter {
   if (branch !== `feat/${id}`) throw new Error(`branch must be feat/${id}`);
   if (worktree !== `../wt-${id}`) throw new Error(`worktree must be ../wt-${id}`);
 
+  if (track !== undefined && (typeof track !== "string" || !track.trim() || /[\r\n]/.test(track))) {
+    throw new Error("track must be a non-empty single-line string");
+  }
+
   return {
     id, title: title.trim(), parent_ids, branch, worktree,
+    ...(track === undefined ? {} : { track: track.trim() }),
     status: choice("status", status, statuses),
     runner: choice("runner", runner, runners),
   };
