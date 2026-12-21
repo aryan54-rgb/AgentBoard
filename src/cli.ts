@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { openTeam } from "./team.js";
+import { type Action, type Provider } from "./teamApi.js";
+import { checkoutSnapshot } from "./worktrees.js";
 import { join } from "node:path";
 import { assembleContext } from "./context.js";
 import { getTask, loadGraph } from "./dag.js";
@@ -22,14 +25,61 @@ const usage = `AgentGraph • run from the project root
   agentgraph worktree create <id>
   agentgraph worktree remove <id>
   agentgraph serve [--port N]
+  agentgraph team serve [project-path ...] [--port N]
+  agentgraph team status [id]
+  agentgraph team role <name> <claude|codex|agy> "<instructions>"
+  agentgraph team plan "<goal>"
+  agentgraph team propose  (read JSON from stdin without a provider call)
+  agentgraph team assign <id> <job-number> <role>
+  agentgraph team run <id> <version>
+  agentgraph team resume <id> <job-number> <role> <version>
+  agentgraph team review <id>
   agentgraph run <id> [--dry-run | --execute]
   agentgraph plan "<idea>" [--runner claude|codex|antigravity]
 
-Runs preview the prompt by default. Only --execute launches a real CLI.`;
+Runs preview by default. Planning, run --execute and team plan/run/resume/review invoke provider CLIs.`;
 
 async function main(args: string[]) {
   const root = process.cwd();
   const [command, arg, option] = args;
+  if (command === "team") {
+    if (arg === "serve") {
+      const paths = args.slice(2);
+      const port = paths.at(-2) === "--port" ? Number(paths.splice(-2)[1]) : 4174;
+      const projects = [...new Set((paths.length ? paths : [root]).map(p => realpathSync.native(p)))];
+      const server = await startServer(root, { projects, port });
+      console.log("AgentGraph Teams on http://127.0.0.1:" + server.port + "/team");
+      return;
+    }
+    const team = openTeam(root);
+    const state = team.read();
+    const m = state.missions.find(item => item.id === option);
+    if (arg === "status" && args.length <= 3) {
+      if (option && !m) throw Error("Unknown plan");
+      console.log(JSON.stringify(m ?? { ...state, checkout: checkoutSnapshot(root) }, null, 2));
+      return;
+    }
+    let action: Action;
+    if (arg === "propose" && args.length === 2) {
+      if (process.stdin.isTTY) throw Error("Pipe a JSON object with goal and jobs into team propose");
+      const { goal, jobs } = JSON.parse(readFileSync(0, "utf8").replace(/^\uFEFF/, ""));
+      action = { type: "propose", goal, jobs };
+    } else if (arg === "role" && args.length === 5) action = { type: "role", role: { name: option!, provider: args[3] as Provider, instructions: args[4]! } };
+    else if (arg === "plan" && args.length === 3) action = { type: "plan", goal: option! };
+    else if (arg === "assign" && m && args.length === 5) action = { type: "assign", id: m.id, version: m.version, index: Number(args[3])-1, role: args[4]! };
+    else if (arg === "resume" && m && args.length === 6) action = { type: "resume", id: m.id, version: Number(args[5]), index: Number(args[3])-1, role: args[4]! };
+    else if (arg === "run" && m && args.length === 4) action = { type: "run", id: m.id, version: Number(args[3]) };
+    else if (arg === "review" && m && args.length === 3) action = { type: "review", id: m.id, version: m.version };
+    else throw Error("Invalid team command or plan ID. See --help.");
+    const result = await team.act(action);
+    console.log(JSON.stringify(result, null, 2));
+    if ("jobs" in result) {
+      if (result.status === "proposed") console.error("Review scopes and roles. Workers start from committed HEAD only. Launch with agentgraph team run", result.id, result.version);
+      if (result.status === "review") console.error("Review reports with agentgraph team review", result.id);
+      if (result.error || result.jobs.some(j => j.status === "failed")) process.exitCode = 1;
+    }
+    return;
+  }
   if (!command || command === "--help" || command === "-h" || command === "help") {
     console.log(usage);
     return;

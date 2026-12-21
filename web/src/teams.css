@@ -1,0 +1,47 @@
+.teams { color-scheme:light; --ink:#16313d; --muted:#556a73; --hair:#d5e0df; --sea:#086862; background:#f6f8f7;color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;min-height:100%;display:grid;grid-template-columns:clamp(232px,21vw,316px) 1fr;overflow-wrap:anywhere }
+.teams.loading{display:block;padding:10vw}
+.teams aside{background:#132e3b;color:#edf6fa;padding:30px 16px;position:sticky;top:0;max-height:100vh;overflow:auto;height:100vh}
+.teams .brand{display:flex;align-items:center;gap:12px;font-size:21px;font-weight:650;letter-spacing:-.7px;padding-left:10px}
+.teams svg{color:#91e3d2}
+.teams h3{font-weight:500;font-size:14px;color:#a3bfcc;margin:36px 12px 10px}
+.teams button,.teams input,.teams select,.teams textarea{background:white;border:1px solid var(--hair);border-radius:8px;font:inherit;color:inherit;padding:8px 14px}
+.teams button:hover{border-color:var(--sea);background:#ecf5f2}
+.teams aside button{display:block;width:100%;background:none;border:none;text-align:left;padding:10px 12px;margin-bottom:3px}
+.teams aside button:hover,.teams aside button.chosen{background:#264955;color:white}
+.teams aside button.chosen{box-shadow:inset 3px 0 #8adfcb}
+.teams aside small{color:#b0cbd4;display:block}
+.teams main{min-width:0;width:min(900px,92%);margin:0 auto;padding:30px 2% 70px}
+.teams .line,.teams .crumb{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.teams .crumb{color:var(--muted);font-size:14px;border-bottom:1px solid var(--hair);padding-bottom:18px}
+.teams .crumb span:first-child{margin-right:auto;color:var(--ink);font-weight:600}
+.teams .crumb button{padding:4px 10px}
+.teams h1{font-size:clamp(26px,3vw,38px);letter-spacing:-1.2px;line-height:1.2;margin:36px 0 10px;font-weight:650}
+.teams h2{font-weight:650;letter-spacing:-.6px;margin:30px 0 6px}
+.teams p,.teams small{color:var(--muted);margin:5px 0 16px}
+.teams small{font-size:13px;display:block;margin:5px 0}
+.teams .composer,.teams section{border-radius:14px;border:1px solid var(--hair);background:white;padding:20px;box-shadow:0 4px 12px #162e3a06;margin:22px 0 12px}
+.teams .composer:focus-within{border-color:var(--sea)}
+.teams textarea{width:100%;resize:vertical;min-height:110px}
+.teams .composer textarea{border:none;padding:0;outline:none;font-size:18px;min-height:98px}
+.teams .go{background:var(--sea);color:white;border-color:var(--sea);font-weight:600;padding:10px 18px}
+.teams .go:hover{background:#07514c}
+.teams .mark{font:700 18px/1 Consolas,monospace;display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;vertical-align:middle;margin-right:10px}
+.teams .claude{background:#fbe6d8;color:#b64c21;font-size:24px}
+.teams .agy{background:#e3eaff;color:#3b52bb;font-size:22px}
+.teams .codex{background:#d9eeea;color:#0b645d}
+.teams button.role{display:grid;grid-template-columns:auto 1fr auto;align-items:center;text-align:left;width:100%;gap:8px;padding:15px 5px;background:transparent;border:none;border-top:1px solid var(--hair);border-radius:0}
+.teams button.role:hover{background:#eaf3f0}
+.teams .role strong{text-transform:capitalize}
+.teams .role small{margin:2px 0;white-space:pre-wrap}
+.teams .add{margin-top:12px}
+.teams summary{cursor:pointer;color:var(--sea);font-weight:600;margin:12px 0}
+.teams pre,.teams code{white-space:pre-wrap;font:13px/1.6 Consolas,monospace}
+.teams pre{background:#e9efee;padding:15px;max-height:420px;overflow:auto;border-radius:8px}
+.teams .task{white-space:pre-wrap;font-weight:500}
+.teams [role=alert]{color:#9b3123}
+.teams dialog{color:var(--ink);background:white;border:none;border-radius:16px;width:min(480px,95%);padding:28px}
+.teams dialog::backdrop{background:#132e3b80}
+.teams dialog h2{margin:0}
+.teams label{display:block;margin:18px 0 5px}
+.teams label>*{display:block;width:100%;margin-top:6px}
+@media(max-width:730px){.teams{display:block}.teams aside{position:static;height:auto;max-height:245px;padding:14px}.teams h3{margin:12px 10px 4px}.teams aside button{width:auto;display:inline-block;max-width:100%}.teams main{padding-top:18px}.teams .composer{padding:12px}.teams button.role{grid-template-columns:auto 1fr}.teams .role span:last-child{grid-column:2}}

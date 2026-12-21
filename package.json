@@ -11,6 +11,7 @@
     "agentgraph": "./dist/src/cli.js"
   },
   "scripts": {
+    "team": "node dist/src/cli.js team",
     "build": "tsc -p tsconfig.json",
     "check": "tsc --noEmit",
     "test": "npm run build && node --test \"dist/tests/*.test.js\"",

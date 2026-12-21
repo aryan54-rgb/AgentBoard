@@ -3,4 +3,8 @@ import "@xyflow/react/dist/style.css";
 import "./styles.css";
 import { App } from "./App";
 
-createRoot(document.getElementById("root")!).render(<App />);
+const root = createRoot(document.getElementById("root")!);
+if (location.pathname === "/team") {
+  document.title = "Teams · AgentGraph";
+  void import("./Teams").then(({ Teams }) => root.render(<Teams />));
+} else root.render(<App />);

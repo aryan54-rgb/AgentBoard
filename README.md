@@ -27,6 +27,10 @@ flowchart LR
     D --> E["Review the files and write a handoff"]
 ```
 
+## Daily work with a team
+
+Use [AgentGraph Teams](docs/teams.md) for a Claude lead, Codex workers and AGY in one project or across multiple trusted Git repositories. Build both bundles with `npm run build` and `npm run build:web`, then run `npm run team -- serve` and open [the team dashboard](http://127.0.0.1:4174/team). Set roles, review assignments, launch independent workers and resume failed jobs in place. The team commands have their own local history and AGY adapter. The Markdown board below remains separate.
+
 ## Quick start
 
 Install **Node.js 24 or newer**, **npm**, and **Git**. The sample walkthrough needs no provider account.

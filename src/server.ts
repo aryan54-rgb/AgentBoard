@@ -7,6 +7,9 @@ import { getTask, loadGraph } from "./dag.js";
 import { blockedReason, dispatch, type Registry } from "./dispatcher.js";
 import { planTasks } from "./planner.js";
 import { isId } from "./schema.js";
+import { openTeam } from "./team.js";
+import { type Action } from "./teamApi.js";
+import { checkoutSnapshot } from "./worktrees.js";
 
 type Run = NonNullable<TaskView["run"]>;
 const MAX_BODY = 16 * 1024 * 1024;
@@ -76,12 +79,13 @@ function saveImages(root: string, images: unknown): { files: string[]; spec: str
 
 export async function startServer(
   root: string,
-  opts: { port?: number; registry?: Registry; planner?: typeof planTasks } = {},
+  opts: { port?: number; registry?: Registry; planner?: typeof planTasks; projects?: string[] } = {},
 ): Promise<{ port: number; close(): Promise<void> }> {
   const planner = opts.planner ?? planTasks;
   const runs = new Map<string, Run>();
   const clients = new Set<ServerResponse>();
-  const dist = resolve(root, "web", "dist");
+  const teams = opts.projects?.map(path => openTeam(path));
+  const dist = resolve(teams ? join(import.meta.dirname, "../..") : root, "web", "dist");
 
   const emit = (event: ServerEvent) => {
     for (const res of clients) res.write(`data: ${JSON.stringify(event)}\n\n`);
@@ -171,6 +175,23 @@ export async function startServer(
       }
       const url = new URL(req.url ?? "/", "http://localhost");
       const { pathname } = url;
+      if (teams && pathname.startsWith("/api/")) {
+        if (pathname !== "/api/team") throw new HttpError(404, "Unknown team endpoint");
+        if (origin && origin !== "http://" + req.headers.host) throw new HttpError(403, "Use the local dashboard");
+        if (req.method === "GET") {
+          const selected = Number(url.searchParams.get("project"));
+          const team = teams[selected];
+          if (!team) throw new HttpError(404, "Unknown project");
+          return json(res, 200, { projects: teams.map(t => t.root), ...team.read(),
+            ...(url.searchParams.has("snapshot") ? { snapshot: checkoutSnapshot(team.root) } : {}) });
+        }
+        if (req.method !== "POST") throw new HttpError(405, "Method not allowed");
+        const body = await readBody(req) as { project: string; action: Action };
+        const team = teams.find(t => t.root === body?.project);
+        if (!team || !body?.action) throw new HttpError(400, "Invalid project or action");
+        try { return json(res, 200, await team.act(body.action)); }
+        catch (e) { throw new HttpError(400, e instanceof Error ? e.message : String(e)); }
+      }
       const runMatch = /^\/api\/tasks\/([^/]+)\/run$/.exec(pathname);
       if (req.method === "GET" && pathname === "/api/graph") return json(res, 200, graph());
       if (req.method === "GET" && pathname === "/api/events") {
@@ -202,7 +223,11 @@ export async function startServer(
   // Debounced graph events from task file changes. shortcut: any fs.watch event triggers a refetch, no diffing.
   let watcher: FSWatcher | undefined;
   let timer: NodeJS.Timeout | undefined;
-  try {
+  await new Promise<void>((ok, fail) => {
+    server.once("error", fail);
+    server.listen(opts.port ?? 4173, "127.0.0.1", ok);
+  });
+  if (!teams) try {
     watcher = watch(join(root, ".agentgraph", "tasks"), () => {
       clearTimeout(timer);
       timer = setTimeout(() => emit({ type: "graph" }), 100);
@@ -211,10 +236,6 @@ export async function startServer(
   } catch { /* tasks dir missing: no live updates until restart */ }
   const keepalive = setInterval(() => { for (const res of clients) res.write(": keepalive\n\n"); }, 15000);
 
-  await new Promise<void>((ok, fail) => {
-    server.once("error", fail);
-    server.listen(opts.port ?? 4173, "127.0.0.1", ok);
-  });
   const address = server.address();
   return {
     port: typeof address === "object" && address ? address.port : 0,
