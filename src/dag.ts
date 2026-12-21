@@ -37,7 +37,7 @@ export function topologicalOrder(nodes: Map<string, Task>): Task[] {
   return ordered;
 }
 
-export function loadGraph(root: string): Task[] {
+export function loadGraph(root: string, filenames?: Map<string, string>): Task[] {
   const state = join(root, ".agentgraph");
   const directory = join(state, "tasks");
   for (const path of [state, directory]) {
@@ -55,6 +55,7 @@ export function loadGraph(root: string): Task[] {
       const task = parseTask(readFileSync(join(directory, file), "utf8"));
       if (nodes.has(task.id)) throw new Error(`Duplicate task ID ${task.id}`);
       nodes.set(task.id, task);
+      filenames?.set(task.id, file);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(`${file}: ${message}`, { cause: error });

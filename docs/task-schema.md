@@ -43,6 +43,10 @@ Define the encoding and column order for a book catalog. Record the result in th
 
 Start and end the frontmatter with a line containing `---`. Use plain YAML values without aliases. The optional `track` field is a nonempty, single-line string used to filter the web board. Unknown fields are ignored. Invalid fields, duplicate IDs, missing parents and cycles fail the whole graph. Cycle errors include the path. Deterministic traversal visits sorted filenames and recursively places parents before children in their declared order.
 
+## Obsidian dependency links
+
+Use `parent_ids: ["[[tasks/task-01]]", task-02]` to mix a quoted Obsidian link with a plain ID. The parser also accepts `"[[task-01]]"` and an optional `.md` suffix. Both forms resolve to the YAML ID before duplicate and cycle checks. Use matching filenames for links. Keep plain IDs for parents whose filenames differ from their IDs. Headings, aliases, and paths outside `tasks/` are unsupported in this property.
+
 ## Optional priority and memory
 
 Add these properties inside the YAML frontmatter to label a task and select project notes.

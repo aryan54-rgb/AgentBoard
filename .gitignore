@@ -6,3 +6,9 @@ coverage/
 .env.*
 !.env.example
 web/dist/
+.agentgraph/.obsidian/
+.agentgraph/.trash/
+.agentgraph/.views.json
+.agentgraph/Dashboard.md
+.agentgraph/Workflow.canvas
+.agentgraph/Tasks.base

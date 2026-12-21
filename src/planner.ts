@@ -1,11 +1,11 @@
-import { rmSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stringify } from "yaml";
 import { loadGraph, topologicalOrder } from "./dag.js";
 import { parseTask } from "./parser.js";
 import { claudeRunner } from "./runners/claude.js";
 import type { Runner } from "./runners/types.js";
-import type { RunnerName, Task } from "./schema.js";
+import { isId, type RunnerName, type Task } from "./schema.js";
 
 const maxTasks = 5;
 
@@ -43,7 +43,8 @@ function extractJson(output: string): unknown {
   }
 }
 
-function toMarkdown(raw: unknown, index: number, override: RunnerName | undefined, extra: string | undefined): string {
+function toMarkdown(raw: unknown, index: number, override: RunnerName | undefined, extra: string | undefined,
+  linkTargets?: Map<string, string>): string {
   const n = raw as Record<string, unknown>;
   if (typeof raw !== "object" || !raw) throw new Error(`Planned task ${index + 1} is not an object`);
   const { id, title, track, parent_ids, spec, checklist } = n;
@@ -55,7 +56,10 @@ function toMarkdown(raw: unknown, index: number, override: RunnerName | undefine
   if (track !== undefined && typeof track !== "string") throw new Error(`Planned task ${id} track must be a string`);
   // Invalid values (e.g. bad runner) are rejected by parseTask in planTasks.
   const front = stringify({
-    id, title, status: "planned", runner: override ?? n.runner, parent_ids,
+    id, title, status: "planned", runner: override ?? n.runner,
+    parent_ids: linkTargets && Array.isArray(parent_ids) ? parent_ids.map(parent =>
+      isId(parent) && (!linkTargets.has(parent) || linkTargets.get(parent) === parent + ".md")
+        ? `[[tasks/${parent}]]` : parent) : parent_ids,
     ...(track ? { track } : {}), branch: `feat/${id}`, worktree: `../wt-${id}`,
   }, { lineWidth: 0 });
   const body = index === 0 && extra ? `${spec.trim()}\n\n${extra.trim()}` : spec.trim();
@@ -68,7 +72,8 @@ export async function planTasks(
   opts: { runner?: RunnerName; run?: Runner; extraSpec?: string } = {},
 ): Promise<string[]> {
   if (!idea.trim()) throw new Error("Idea must not be empty");
-  const existing = loadGraph(root);
+  const targets = existsSync(join(root, ".agentgraph", ".views.json")) ? new Map<string, string>() : undefined;
+  const existing = loadGraph(root, targets);
   const output = await (opts.run ?? claudeRunner).run({ prompt: buildPrompt(idea, existing), cwd: root });
   const json = extractJson(output);
   const list = (json as { tasks?: unknown } | null)?.tasks;
@@ -78,7 +83,7 @@ export async function planTasks(
   const nodes = new Map(existing.map((t) => [t.id, t]));
   const files: [string, string][] = [];
   list.forEach((raw, i) => {
-    const source = toMarkdown(raw, i, opts.runner, opts.extraSpec);
+    const source = toMarkdown(raw, i, opts.runner, opts.extraSpec, targets);
     const task = parseTask(source);
     if (nodes.has(task.id)) throw new Error(`Duplicate task ID ${task.id}`);
     nodes.set(task.id, task);

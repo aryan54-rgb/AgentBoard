@@ -63,7 +63,14 @@ export function parseTask(source: string): Task {
   const doc = parseDocument(lines.slice(1, end).join("\n"));
   const issue = doc.errors[0] ?? doc.warnings[0];
   if (issue) throw new Error(`Invalid YAML frontmatter. ${issue.message}`);
-  const fields = validateFrontmatter(doc.toJS({ maxAliasCount: 0 }));
+  const raw = doc.toJS({ maxAliasCount: 0 });
+  // Obsidian stores note links in list properties as quoted wiki links.
+  if (Array.isArray(raw?.parent_ids)) {
+    raw.parent_ids = raw.parent_ids.map((item: unknown) => typeof item === "string"
+      ? /^\[\[(?:tasks\/)?([a-z0-9_-]+)(?:\.md)?\]\]$/.exec(item)?.[1] ?? item
+      : item);
+  }
+  const fields = validateFrontmatter(raw);
   const content = sections(lines.slice(end + 1).join("\n"));
   return { ...fields, ...content, progress: countProgress(content.checklist) };
 }

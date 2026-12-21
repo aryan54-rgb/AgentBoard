@@ -3,7 +3,7 @@ id: demo-catalog
 title: Write a two-book sample catalog
 status: planned
 runner: codex
-parent_ids: [demo-format]
+parent_ids: ["[[tasks/demo-format]]"]
 branch: feat/demo-catalog
 worktree: ../wt-demo-catalog
 ---
