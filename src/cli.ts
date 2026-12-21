@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { assembleContext } from "./context.js";
 import { getTask, loadGraph } from "./dag.js";
 import { blockedReason, dispatch } from "./dispatcher.js";
+import { planTasks } from "./planner.js";
+import type { RunnerName } from "./schema.js";
 import { createWorktree, listWorktrees, removeWorktree } from "./worktrees.js";
 
 const usage = `AgentGraph • run from the project root
@@ -16,6 +18,7 @@ const usage = `AgentGraph • run from the project root
   agentgraph worktree create <id>
   agentgraph worktree remove <id>
   agentgraph run <id> [--dry-run | --execute]
+  agentgraph plan "<idea>" [--runner claude|codex|antigravity]
 
 Runs preview the prompt by default. Only --execute launches a real CLI.`;
 
@@ -78,6 +81,15 @@ async function main(args: string[]) {
       console.error(`Dry run • ${task.runner} • ${task.worktree}${reason ? " • " + reason : ""}`);
     }
     console.log(await dispatch(root, tasks, task, execute));
+    return;
+  }
+  if (command === "plan" && arg && (args.length === 2 || (args.length === 4 && option === "--runner"))) {
+    const runner = args[3];
+    if (runner !== undefined && !["claude", "codex", "antigravity"].includes(runner)) {
+      throw new Error("--runner must be claude, codex or antigravity");
+    }
+    const ids = await planTasks(root, arg, { runner: runner as RunnerName | undefined });
+    console.log(`Created ${ids.length} tasks: ${ids.join(", ")}`);
     return;
   }
   throw new Error(`Invalid arguments.\n${usage}`);
