@@ -1,0 +1,51 @@
+:root { color-scheme: dark; --bg:#0b0c0f; --card:#14161b; --line:#262a33; --text:#d9dce3; --mute:#8a90a0; --acc:#7c8cff; --bad:#ff7b72; --good:#56d364; }
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+.app { height: 100%; position: relative; }
+.app .react-flow { background: var(--bg); }
+button, select, textarea { font: inherit; color: inherit; }
+button { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: #3a4050; }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+button.primary { background: var(--acc); border-color: var(--acc); color: #0b0c0f; font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+header { position: absolute; z-index: 5; top: 12px; left: 12px; right: 12px; display: flex; gap: 8px; justify-content: space-between; pointer-events: none; }
+header > * { pointer-events: auto; }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill { border-radius: 999px; color: var(--mute); }
+.pill.on { color: var(--text); border-color: var(--acc); background: #1b1f33; }
+.banner { position: absolute; z-index: 6; top: 56px; left: 50%; transform: translateX(-50%); background: #3a1618; border: 1px solid var(--bad); color: #ffd7d3; padding: 8px 14px; border-radius: 6px; max-width: 80%; }
+.empty { position: absolute; z-index: 4; inset: 0; display: grid; place-items: center; color: var(--mute); pointer-events: none; }
+.plus { position: absolute; z-index: 7; right: 24px; bottom: 24px; width: 52px; height: 52px; border-radius: 50%; font-size: 28px; line-height: 1; padding: 0; }
+.card { width: 280px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; }
+.card:focus-visible, .react-flow__node:focus-visible .card { outline: 2px solid var(--acc); }
+.card.sel { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc); }
+.card.dim { opacity: .45; }
+.card .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.card h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.badge { font-variant-numeric: tabular-nums; font-size: 12px; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; color: var(--mute); }
+.meta { display: flex; gap: 10px; color: var(--mute); font-size: 12px; }
+.meta .status { color: var(--text); }
+.hint { font-size: 12px; color: var(--mute); }
+.run { font-size: 12px; }
+.run.running { color: var(--acc); }
+.run.ok { color: var(--good); }
+.run.fail { color: var(--bad); }
+.run pre { white-space: pre-wrap; max-height: 140px; overflow: auto; margin: 4px 0 0; color: var(--text); }
+.card .primary { justify-self: start; }
+.react-flow__handle { opacity: 0; }
+.react-flow__controls-button { background: var(--card); border-color: var(--line); color: var(--text); }
+.react-flow__controls-button svg { fill: currentColor; }
+.backdrop { position: fixed; z-index: 20; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; }
+.dialog { width: min(560px, 92vw); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: grid; gap: 10px; }
+.dialog h2 { margin: 0; font-size: 16px; }
+.dialog textarea, .dialog select { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; width: 100%; resize: vertical; }
+.dialog summary { cursor: pointer; color: var(--mute); margin-bottom: 6px; }
+.thumbs { display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
+.thumbs li { position: relative; }
+.thumbs img { height: 64px; border-radius: 4px; border: 1px solid var(--line); display: block; }
+.thumbs button { position: absolute; top: -6px; right: -6px; padding: 0 6px; border-radius: 50%; }
+.err { color: var(--bad); margin: 0; white-space: pre-wrap; }
+.actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.keys { margin-right: auto; color: var(--mute); font-size: 12px; }
