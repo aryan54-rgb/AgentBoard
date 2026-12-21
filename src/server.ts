@@ -65,7 +65,7 @@ function saveImages(root: string, images: unknown): { files: string[]; spec: str
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, file), data);
       files.push(join(dir, file));
-      links.push(`![image](../assets/${file})`);
+      links.push(`![${name.replace(/[^\w.-]/g, "_")}](../assets/${file})`);
     }
   } catch (error) {
     files.forEach(f => unlinkSync(f));
