@@ -124,6 +124,8 @@ Run `npm run agentgraph -- list` again. The new task is blocked until `demo-cata
 | `status` | `planned`, `queued`, `in_progress`, `review`, or `done`. |
 | `runner` | `claude`, `codex`, or `antigravity`. All three support previews. |
 | `track` | Optional nonempty, single-line label for board filtering. |
+| `priority` | Optional `low`, `medium`, or `high` label. Readiness is unchanged. |
+| `memory` | Optional list of note names in `.agentgraph/Memory/`, without extensions. |
 | `parent_ids` | Ordered array of distinct direct prerequisites. Use `[]` for a root task. |
 | `branch` | Exactly `feat/<id>`. |
 | `worktree` | Exactly `../wt-<id>` with forward slashes on every platform. |
@@ -135,8 +137,9 @@ Include each of the three headings exactly once, with the capitalization shown. 
 ### What goes into a prompt
 
 1. Nonempty `AGENTS.md` and `CLAUDE.md` from the project root, in that order.
-2. The selected task’s ID, title, spec, and checklist.
-3. Each direct parent’s handoff in `parent_ids` order. A missing summary appears as `(empty)`.
+2. Nonempty memory notes explicitly selected by the task, in list order.
+3. The selected task’s ID, title, spec, and checklist.
+4. Each direct parent’s handoff in `parent_ids` order. A missing summary appears as `(empty)`.
 
 For `demo-check`, the only parent summary comes from `demo-catalog`. The earlier `demo-format` decision reaches the checker only if you repeat it in the spec or handoff. Include filenames, decisions, checks performed, and unresolved issues that the next task will need.
 

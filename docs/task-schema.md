@@ -43,6 +43,21 @@ Define the encoding and column order for a book catalog. Record the result in th
 
 Start and end the frontmatter with a line containing `---`. Use plain YAML values without aliases. The optional `track` field is a nonempty, single-line string used to filter the web board. Unknown fields are ignored. Invalid fields, duplicate IDs, missing parents and cycles fail the whole graph. Cycle errors include the path. Deterministic traversal visits sorted filenames and recursively places parents before children in their declared order.
 
+## Optional priority and memory
+
+Add these properties inside the YAML frontmatter to label a task and select project notes.
+
+```yaml
+priority: high
+memory: [Decisions, Architecture]
+```
+
+`priority` accepts `low`, `medium`, or `high` for sorting in Obsidian. It does not affect readiness or execution order.
+
+`memory` selects notes in list order. The example includes `.agentgraph/Memory/Decisions.md` and `.agentgraph/Memory/Architecture.md`. Omit the property or use `[]` to include none. Use distinct names ignoring case, starting with a letter or digit and containing only ASCII letters, digits, underscores, or hyphens. Omit paths and extensions. Reserved Windows device names are invalid.
+
+Graph validation checks the property format. Prompt assembly checks the files and fails on missing notes, symbolic links, or nonregular files. Review selected notes before execution because the provider receives their full text. Links inside notes are never expanded.
+
 ## Sections and progress
 
 Include each of the three case-sensitive, top-level H2 headings exactly once. A top-level H1 or H2 ends the previous section. Use H3 headings within a section.
@@ -53,4 +68,4 @@ Include each of the three case-sensitive, top-level H2 headings exactly once. A 
 
 ## Context boundary
 
-The prompt contains any nonempty root `AGENTS.md` and `CLAUDE.md`, in that order, then the selected task's ID, title, Spec and Checklist, followed by the Handoff Summary of each direct parent in `parent_ids` order. Empty handoffs appear as `(empty)`. The assembler excludes the task's own handoff, parent specs, indirect ancestors, unrelated tasks, chat histories and Git diffs.
+The prompt contains any nonempty root `AGENTS.md` and `CLAUDE.md`, in that order, followed by the selected task's nonempty memory notes. Next come the task's ID, title, Spec and Checklist, followed by the Handoff Summary of each direct parent in `parent_ids` order. Empty handoffs appear as `(empty)`. The assembler excludes the task's own handoff, parent specs, indirect ancestors, unrelated tasks, chat histories and Git diffs.
