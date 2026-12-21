@@ -44,7 +44,7 @@ function Board() {
 
   async function run(id: string) {
     setRunErrors(({ [id]: _, ...rest }) => rest);
-    const res = await fetch(`/api/tasks/${encodeURIComponent(id)}/run`, { method: "POST" }).catch((e) => e as Error);
+    const res = await fetch(`/api/tasks/${encodeURIComponent(id)}/run`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch((e) => e as Error);
     if (res instanceof Error) return setRunErrors((r) => ({ ...r, [id]: res.message }));
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
