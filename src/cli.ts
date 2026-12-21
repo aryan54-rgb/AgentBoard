@@ -5,6 +5,7 @@ import { assembleContext } from "./context.js";
 import { getTask, loadGraph } from "./dag.js";
 import { blockedReason, dispatch } from "./dispatcher.js";
 import { planTasks } from "./planner.js";
+import { syncVault, installPlugin } from "./obsidian.js";
 import type { RunnerName } from "./schema.js";
 import { startServer } from "./server.js";
 import { createWorktree, listWorktrees, removeWorktree } from "./worktrees.js";
@@ -12,6 +13,8 @@ import { createWorktree, listWorktrees, removeWorktree } from "./worktrees.js";
 const usage = `AgentGraph • run from the project root
 
   agentgraph init
+  agentgraph obsidian sync
+  agentgraph obsidian install-plugin
   agentgraph validate
   agentgraph list
   agentgraph context <id>
@@ -30,6 +33,18 @@ async function main(args: string[]) {
   if (!command || command === "--help" || command === "-h" || command === "help") {
     console.log(usage);
     return;
+  }
+  if (command === "obsidian" && args.length === 2) {
+    if (arg === "sync") {
+      const changed = syncVault(root);
+      console.log(`Updated ${changed} files. Open ${join(root, ".agentgraph")} as a vault, then open Dashboard.md.`);
+      return;
+    }
+    if (arg === "install-plugin") {
+      installPlugin(root);
+      console.log("Installed AgentGraph. Enable it in Obsidian's Community plugins settings.");
+      return;
+    }
   }
   if (args.length === 1 && command === "init") {
     mkdirSync(join(root, ".agentgraph", "tasks"), { recursive: true });

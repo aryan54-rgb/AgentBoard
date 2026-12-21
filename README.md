@@ -9,7 +9,7 @@
 ![React](https://img.shields.io/badge/React-19-242936?style=for-the-badge&logo=react)
 ![Vite](https://img.shields.io/badge/Vite-8-6359BD?style=for-the-badge&logo=vite&logoColor=white)
 
-[Quick start](#quick-start) · [Web board](#web-board) · [Task format](#task-format) · [CLI](#cli-reference) · [Live runs](#live-runs-and-worktrees) · [API](#local-api) · [Development](#development)
+[Quick start](#quick-start) · [Web board](#web-board) · [Obsidian](#obsidian-workspace) · [Task format](#task-format) · [CLI](#cli-reference) · [Live runs](#live-runs-and-worktrees) · [API](#local-api) · [Development](#development)
 
 </div>
 
@@ -82,6 +82,48 @@ The board lays out tasks from left to right by dependency depth. Each card shows
 
 Edit task content, checklists, and dependencies in your editor. The server watches `.agentgraph/tasks/` and tells the board to reload the graph when files change. The latest run result lives in server memory. Restarting the server clears it and leaves the Markdown intact.
 
+## Obsidian workspace
+
+After building the CLI, run this from the project root.
+
+```sh
+npm run agentgraph -- obsidian sync
+```
+
+In [Obsidian](https://obsidian.md/), choose **Open folder as vault** and select the **`.agentgraph`** directory printed by the command. Open **Dashboard.md** to see checklist progress and jump to a handoff. The CLI, board, and Obsidian all use the same files in `tasks/`. No plugin is required to edit them.
+
+| Open | What you can do |
+| --- | --- |
+| `Workflow.canvas` | Follow arrows from prerequisites to dependent tasks. Duplicate the canvas before creating a custom layout. |
+| `Tasks.base` | Switch between open and all tasks, sort by priority, and edit properties with the Bases core plugin. |
+| `Templates/Task.md` | Copy into `tasks/`, rename to `<id>.md`, and replace every occurrence of `new-task` with your ID. |
+| `Memory/` | Keep architecture notes, decisions, and lessons. Select specific notes per task. |
+| `Agents/` | Keep personal reference notes for each runner. These stay outside the assembled prompt. |
+
+For example, use these properties in a task that depends on the sample catalog.
+
+```yaml
+parent_ids: ["[[tasks/demo-catalog]]"]
+priority: high
+memory: [Decisions]
+```
+
+Quoted links give Obsidian a connection in Graph view and AgentGraph a dependency. Plain IDs still work. New plans use links for matching task filenames once the vault has been initialized. Edit `parent_ids` to change execution order. Moving cards or drawing arrows in Canvas has no effect on the graph.
+
+**Refresh** with `obsidian sync` after changing tasks. The dashboard and canvas are snapshots. The web board watches task files directly. Sync creates missing starter notes, preserves existing notes, and refuses to replace edited views. If a view conflicts, rename your copy and sync again. Keep ordinary notes outside `tasks/`, where every Markdown file must be a valid task.
+
+### Optional desktop plugin
+
+For a trusted checkout with Node.js 24+ on the desktop app’s PATH and the built CLI at `dist/src/cli.js`, run the following command.
+
+```sh
+npm run agentgraph -- obsidian install-plugin
+```
+
+Enable **AgentGraph** under **Settings → Community plugins** in this vault. Open the command palette and search for **AgentGraph**. You can validate the graph, refresh views, preview a saved task’s prompt, open an already running board on port 4173, or confirm a live task run. The plugin calls the local CLI, so the web server does not track plugin runs. Review selected memory and project rules before confirming.
+
+The [plugin source](obsidian-plugin/main.js) lives in this repository. Installation copies it into the vault without enabling it. To upgrade, move the previous plugin directory outside the vault before reinstalling. Git ignores local plugin settings and generated views. Review memory and task notes before committing them.
+
 ## Task format
 
 Save one UTF-8 Markdown file per task directly under `.agentgraph/tasks/`. Use the ID as the filename for easy lookup. The YAML `id` determines identity.
@@ -152,6 +194,8 @@ From this repository, prefix each command with `npm run agentgraph --`. Use `npm
 | Command | Effect |
 | --- | --- |
 | `init` | Create `.agentgraph/tasks/` and keep existing files. |
+| `obsidian sync` | Initialize or refresh the local Obsidian workspace. |
+| `obsidian install-plugin` | Copy the optional desktop plugin into the vault. |
 | `validate` | Check the entire graph for invalid files, duplicate IDs, missing parents, and cycles. |
 | `list` | Show parents before children, with status, runner, progress, and readiness. |
 | `context <id>` | Print the assembled prompt for any task. |

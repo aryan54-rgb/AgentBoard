@@ -1,0 +1,9 @@
+{
+  "id": "agentgraph",
+  "name": "AgentGraph",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Validate tasks, refresh workspace views, preview prompts and run tasks from a local AgentGraph project.",
+  "author": "AgentGraph contributors",
+  "isDesktopOnly": true
+}
