@@ -10,6 +10,7 @@ import { blockedReason, dispatch } from "./dispatcher.js";
 import { planTasks } from "./planner.js";
 import { syncVault, installPlugin } from "./obsidian.js";
 import type { RunnerName } from "./schema.js";
+import { openAppWindow } from "./desktop.js";
 import { startServer } from "./server.js";
 import { createWorktree, listWorktrees, removeWorktree } from "./worktrees.js";
 
@@ -24,8 +25,8 @@ const usage = `AgentGraph • run from the project root
   agentgraph worktree list
   agentgraph worktree create <id>
   agentgraph worktree remove <id>
-  agentgraph serve [--port N]
-  agentgraph team serve [project-path ...] [--port N]
+  agentgraph serve [--port N] [--app]
+  agentgraph team serve [project-path ...] [--port N] [--app]
   agentgraph team status [id]
   agentgraph team role <name> <claude|codex|agy> "<instructions>"
   agentgraph team plan "<goal>"
@@ -39,7 +40,12 @@ const usage = `AgentGraph • run from the project root
 
 Runs preview by default. Planning, run --execute and team plan/run/resume/review invoke provider CLIs.`;
 
-async function main(args: string[]) {
+async function main(argv: string[]) {
+  const app = argv.includes("--app");
+  const args = argv.filter(a => a !== "--app");
+  if (app && !(args[0] === "serve" || (args[0] === "team" && args[1] === "serve"))) {
+    throw new Error(`--app only works with serve and team serve.\n${usage}`);
+  }
   const root = process.cwd();
   const [command, arg, option] = args;
   if (command === "team") {
@@ -48,7 +54,9 @@ async function main(args: string[]) {
       const port = paths.at(-2) === "--port" ? Number(paths.splice(-2)[1]) : 4174;
       const projects = [...new Set((paths.length ? paths : [root]).map(p => realpathSync.native(p)))];
       const server = await startServer(root, { projects, port });
-      console.log("AgentGraph Teams on http://127.0.0.1:" + server.port + "/team");
+      const url = "http://127.0.0.1:" + server.port + "/team";
+      console.log("AgentGraph Teams on " + url);
+      if (app) openAppWindow(url);
       return;
     }
     const team = openTeam(root);
@@ -161,7 +169,9 @@ async function main(args: string[]) {
   }
   if (command === "serve" && (args.length === 1 || (args.length === 3 && arg === "--port" && /^\d+$/.test(option!)))) {
     const { port } = await startServer(root, args.length === 3 ? { port: Number(option) } : {});
-    console.log(`AgentGraph on http://127.0.0.1:${port}`);
+    const url = "http://127.0.0.1:" + port;
+    console.log("AgentGraph on " + url);
+    if (app) openAppWindow(url);
     return;
   }
   throw new Error(`Invalid arguments.\n${usage}`);

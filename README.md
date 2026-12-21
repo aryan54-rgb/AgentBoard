@@ -69,6 +69,16 @@ npm run agentgraph -- serve
 
 Visit [http://127.0.0.1:4173](http://127.0.0.1:4173). Stop the server with **Ctrl+C**. Use `serve --port 4180` if the default port is busy.
 
+### Desktop window (Windows)
+
+Add `--app` (works with `serve` and `team serve`) to open the board in a chromeless Microsoft Edge window instead of a browser tab. Without Edge, it only prints the URL.
+
+```sh
+npm run agentgraph -- serve --app
+```
+
+For a double-click launcher, create a shortcut with target `node "<repo>\dist\src\cli.js" serve --app` and **Start in** the project folder that contains `.agentgraph/`. Run `npm run build` and `npm run build:web` first. Closing the console window stops the server; closing the app window does not.
+
 > [!IMPORTANT]
 > The CLI’s `run` command defaults to a preview. **Run** on the board starts a live dispatch immediately. **Plan** and the CLI’s `plan` command invoke Claude. These actions can use provider quota and incur charges.
 
