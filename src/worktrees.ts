@@ -26,6 +26,12 @@ function git(cwd: string, args: string[], allowMissing = false): string | undefi
   return result.stdout.replace(/\r?\n$/, "");
 }
 
+export function gitDirectory(root: string) {
+  const dir = realpathSync.native(root);
+  if (relative(dir, git(dir, ["rev-parse", "--show-toplevel"]))) throw Error("Use a Git project root");
+  return git(dir, ["rev-parse", "--absolute-git-dir"]);
+}
+
 function repository(root: string) {
   const dir = realpathSync.native(root);
   const top = git(dir, ["rev-parse", "--show-toplevel"]);
@@ -37,11 +43,25 @@ function repository(root: string) {
       const [location, ...fields] = record.split("\0");
       return {
         path: resolve(location.slice("worktree ".length)),
+        head: fields.find(field => field.startsWith("HEAD "))?.slice(5),
         branch: fields.find(field => field.startsWith("branch refs/heads/"))?.slice("branch refs/heads/".length),
         locked: fields.some(field => /^locked( |$)/.test(field)),
       };
     });
   return { dir, records };
+}
+
+// Read only paths and commit subjects. Never copy a diff or untracked file contents.
+export function checkoutSnapshot(root: string) {
+  const { dir, records } = repository(root);
+  const current = records.find(record => !relative(record.path, dir));
+  if (!current?.head) throw new Error("Cannot identify the current Git checkout");
+  const status = git(dir, ["--no-optional-locks", "-c", "core.quotePath=false", "status",
+    "--porcelain=v1", "--untracked-files=normal"]);
+  const changes = status ? status.split(/\r?\n/) : [];
+  const commits = /^0+$/.test(current.head) ? [] :
+    git(dir, ["log", "-3", "--format=%h %s", current.head]).split(/\r?\n/).map(line => line.slice(0, 180));
+  return { ...current, changes: changes.slice(0, 80), total: changes.length, commits };
 }
 
 function target(repo: ReturnType<typeof repository>, task: WorktreeTask) {
@@ -66,7 +86,7 @@ export function listWorktrees(root: string, tasks: WorktreeTask[]) {
   });
 }
 
-function checkCheckout(repo: ReturnType<typeof repository>, task: WorktreeTask, removing: boolean) {
+function checkCheckout(repo: ReturnType<typeof repository>, task: WorktreeTask, removing: boolean, resume = false) {
   const { path, record, managed } = target(repo, task);
   if (!managed) throw new Error(`No matching AgentGraph worktree at ${path}`);
   if (record?.locked) throw new Error(`Worktree is locked: ${path}`);
@@ -77,6 +97,8 @@ function checkCheckout(repo: ReturnType<typeof repository>, task: WorktreeTask, 
       git(path, ["symbolic-ref", "HEAD"]) !== `refs/heads/${task.branch}`) {
     throw new Error(`Unexpected repository or branch at ${path}`);
   }
+  // Only explicit continuation can reuse an edited checkout. Removal always checks status.
+  if (resume && !removing) return path;
   // Git can silently discard ignored files on removal, even without --force.
   const status = git(path, ["status", "--porcelain", "--untracked-files=normal",
     "--ignore-submodules=none", ...(removing ? ["--ignored=matching"] : [])]);
@@ -110,8 +132,9 @@ export async function runInWorktree<T>(
   root: string,
   task: WorktreeTask,
   run: (cwd: string) => Promise<T>,
+  mode: "start" | "continue" = "start",
 ): Promise<T> {
-  const path = createWorktree(root, task);
+  const path = mode === "continue" ? checkCheckout(repository(root), task, false, true) : createWorktree(root, task);
   git(root, ["worktree", "lock", "--reason", `AgentGraph ${task.id} (pid ${process.pid})`, path]);
   try {
     return await run(path);
