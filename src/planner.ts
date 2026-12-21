@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stringify } from "yaml";
 import { loadGraph, topologicalOrder } from "./dag.js";
@@ -86,7 +86,16 @@ export async function planTasks(
   });
   topologicalOrder(nodes); // throws on missing parents and cycles
 
-  // shortcut: a mid-write failure (disk full) can leave partial files, move to temp+rename if that matters.
-  for (const [id, source] of files) writeFileSync(join(root, ".agentgraph", "tasks", `${id}.md`), source, { flag: "wx" });
+  const written: string[] = [];
+  try {
+    for (const [id, source] of files) {
+      const path = join(root, ".agentgraph", "tasks", `${id}.md`);
+      writeFileSync(path, source, { flag: "wx" });
+      written.push(path);
+    }
+  } catch (error) {
+    for (const path of written) rmSync(path, { force: true }); // all-or-nothing
+    throw error;
+  }
   return files.map(([id]) => id);
 }

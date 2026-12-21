@@ -65,7 +65,7 @@ function saveImages(root: string, images: unknown): { files: string[]; spec: str
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, file), data);
       files.push(join(dir, file));
-      links.push(`![${name.replace(/[[\]]/g, "")}](../assets/${file})`);
+      links.push(`![image](../assets/${file})`);
     }
   } catch (error) {
     files.forEach(f => unlinkSync(f));
@@ -131,15 +131,20 @@ export async function startServer(
     );
   }
 
+  let planning = false; // one planner call at a time: they race on ids and cost quota
   async function plan(req: IncomingMessage): Promise<PlanResponse> {
     const body = (await readBody(req)) as Partial<PlanRequest> | null;
     if (!body || typeof body.idea !== "string" || !body.idea.trim()) throw new HttpError(400, "idea is required");
+    if (planning) throw new HttpError(409, "A plan is already running");
     const { files, spec } = saveImages(root, body.images);
+    planning = true;
     try {
       return { created: await planner(root, body.idea, { runner: body.runner, extraSpec: spec || undefined }) };
     } catch (error) {
       for (const f of files) try { unlinkSync(f); } catch { /* already gone */ }
       throw new HttpError(400, error instanceof Error ? error.message : String(error));
+    } finally {
+      planning = false;
     }
   }
 
