@@ -8,7 +8,7 @@ import type { Runner } from "./runners/types.js";
 import type { RunnerName, Task } from "./schema.js";
 import { runInWorktree } from "./worktrees.js";
 
-type Registry = Partial<Record<RunnerName, Runner>>;
+export type Registry = Partial<Record<RunnerName, Runner>>;
 const runners: Registry = { claude: claudeRunner, codex: codexRunner };
 
 export function blockedReason(tasks: Task[], task: Task): string | undefined {

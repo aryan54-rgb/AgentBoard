@@ -6,6 +6,7 @@ import { getTask, loadGraph } from "./dag.js";
 import { blockedReason, dispatch } from "./dispatcher.js";
 import { planTasks } from "./planner.js";
 import type { RunnerName } from "./schema.js";
+import { startServer } from "./server.js";
 import { createWorktree, listWorktrees, removeWorktree } from "./worktrees.js";
 
 const usage = `AgentGraph • run from the project root
@@ -17,6 +18,7 @@ const usage = `AgentGraph • run from the project root
   agentgraph worktree list
   agentgraph worktree create <id>
   agentgraph worktree remove <id>
+  agentgraph serve [--port N]
   agentgraph run <id> [--dry-run | --execute]
   agentgraph plan "<idea>" [--runner claude|codex|antigravity]
 
@@ -90,6 +92,11 @@ async function main(args: string[]) {
     }
     const ids = await planTasks(root, arg, { runner: runner as RunnerName | undefined });
     console.log(`Created ${ids.length} tasks: ${ids.join(", ")}`);
+    return;
+  }
+  if (command === "serve" && (args.length === 1 || (args.length === 3 && arg === "--port" && /^\d+$/.test(option!)))) {
+    const { port } = await startServer(root, args.length === 3 ? { port: Number(option) } : {});
+    console.log(`AgentGraph on http://127.0.0.1:${port}`);
     return;
   }
   throw new Error(`Invalid arguments.\n${usage}`);

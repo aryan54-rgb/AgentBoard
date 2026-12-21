@@ -33,6 +33,7 @@ Use `npm run agentgraph -- <command>` here. To manage another project, run `node
 | `plan "<idea>" [--runner <name>]` | Ask Claude to split an idea into 2-5 validated task files. Writes nothing on invalid output. |
 | `run <id> [--dry-run]` | Preview the mock dispatch. This is the default. |
 | `run <id> --execute` | Run the selected live CLI in an isolated checkout. |
+| `serve [--port N]` | Serve the local API and web UI on 127.0.0.1 (default port 4173). |
 | `worktree create <id>` | Prepare or reuse a clean task checkout without starting an agent. |
 | `worktree list` | Show registered checkouts matching current task paths and branches. |
 | `worktree remove <id>` | Remove a clean, unlocked checkout and keep the branch. |
