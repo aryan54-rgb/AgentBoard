@@ -1,74 +1,302 @@
+<div align="center">
+
 # AgentGraph
 
-AgentGraph reads Markdown tasks, computes dependency order and checklist progress, and prepares a focused prompt for each task. It runs locally with Node.js 24+, npm and Git. The default runner prints the prompt without calling a model or creating a checkout.
+**Plan work in Markdown, see what’s ready, and run coding agents in separate Git worktrees.**
 
-## Try the sample graph
+![Node.js](https://img.shields.io/badge/Node.js-24%2B-35785B?style=for-the-badge&logo=nodedotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![React](https://img.shields.io/badge/React-19-242936?style=for-the-badge&logo=react)
+![Vite](https://img.shields.io/badge/Vite-8-6359BD?style=for-the-badge&logo=vite&logoColor=white)
 
-Run these commands from the project root. The repository includes two [sample tasks](.agentgraph/tasks/).
+[Quick start](#quick-start) · [Web board](#web-board) · [Task format](#task-format) · [CLI](#cli-reference) · [Live runs](#live-runs-and-worktrees) · [API](#local-api) · [Development](#development)
+
+</div>
+
+---
+
+AgentGraph turns a directory of Markdown files into a dependency graph. Each task names its prerequisites, records what needs to be done, and leaves a short handoff for the next agent. The CLI and web board read the same files, so you can review task changes alongside code in Git.
+
+The included example starts with a decision about a file format. The next agent needs the agreed header to write the catalog. It gets that decision directly in its prompt.
+
+```mermaid
+flowchart LR
+    A["demo-format · done · 2/2"] -->|"UTF-8 CSV · title,author,year"| B["demo-catalog · ready · 0/2"]
+    B --> C["Preview the prompt"]
+    B --> D["Run Codex in wt-demo-catalog"]
+    D --> E["Review the files and write a handoff"]
+```
+
+## Quick start
+
+Install **Node.js 24 or newer**, **npm**, and **Git**. The sample walkthrough needs no provider account.
 
 ```sh
+git clone https://github.com/aryan54-rgb/AgentBoard.git
+cd AgentBoard
 npm ci
-npm run check
-npm test
+npm run build
 npm run agentgraph -- validate
 npm run agentgraph -- list
+```
+
+A clean clone reports `Valid DAG (2 tasks)`. The two rows show how progress and readiness differ.
+
+| Task | Status | Runner | Progress | Ready |
+| --- | --- | --- | --- | --- |
+| [demo-format](.agentgraph/tasks/demo-format.md) | done | claude | 2/2 | No |
+| [demo-catalog](.agentgraph/tasks/demo-catalog.md) | planned | codex | 0/2 | Yes |
+
+Inspect what Codex would receive, then preview the dispatch.
+
+```sh
 npm run agentgraph -- context demo-catalog
 npm run agentgraph -- run demo-catalog --dry-run
 ```
 
-`npm test` builds the TypeScript sources and runs the Node test suite. After editing the source, use `npm run build` to refresh the CLI in `dist/`.
+Both print the same prompt to standard output. Look for the line `Use UTF-8 CSV with the header` in the final section. The dry run also prints the runner and checkout path to standard error. Neither command creates a checkout or contacts a provider.
 
-The list should show `demo-format` as done at **2/2** and `demo-catalog` as ready at **0/2**. The preview includes the CSV header from the parent handoff. The dry-run label goes to stderr so the prompt on stdout matches `context`.
+### Open the board
 
-## Commands
+```sh
+npm run build:web
+npm run agentgraph -- serve
+```
 
-Use `npm run agentgraph -- <command>` here. To manage another project, run `node /absolute/path/to/dist/src/cli.js <command>` from that project's root. A global install is optional.
+Visit [http://127.0.0.1:4173](http://127.0.0.1:4173). Stop the server with **Ctrl+C**. Use `serve --port 4180` if the default port is busy.
 
-| Command | Behavior |
+> [!IMPORTANT]
+> The CLI’s `run` command defaults to a preview. **Run** on the board starts a live dispatch immediately. **Plan** and the CLI’s `plan` command invoke Claude. These actions can use provider quota and incur charges.
+
+## Web board
+
+The board lays out tasks from left to right by dependency depth. Each card shows the runner, status, checklist count, and readiness. A blocked card names the prerequisites it is waiting for.
+
+| To do this | On the board |
 | --- | --- |
-| `init` | Create `.agentgraph/tasks/` if needed, keeping existing files. |
-| `validate` | Check every node, reference and dependency cycle. |
-| `list` | Print tasks in dependency order with status, runner, progress and readiness. |
-| `context <id>` | Print the scoped prompt for any task, including blocked tasks. |
-| `plan "<idea>" [--runner <name>]` | Ask Claude to split an idea into 2-5 validated task files. Writes nothing on invalid output. |
-| `run <id> [--dry-run]` | Preview the mock dispatch. This is the default. |
-| `run <id> --execute` | Run the selected live CLI in an isolated checkout. |
-| `serve [--port N]` | Serve the local API and web UI on 127.0.0.1 (default port 4173). |
-| `worktree create <id>` | Prepare or reuse a clean task checkout without starting an agent. |
-| `worktree list` | Show registered checkouts matching current task paths and branches. |
-| `worktree remove <id>` | Remove a clean, unlocked checkout and keep the branch. |
+| Trace a dependency | Select a card to highlight incoming and outgoing arrows. |
+| Focus on one area | Select a track. Prerequisites from other tracks stay visible but dimmed. |
+| Rearrange the graph | Drag cards, pan, zoom, or choose **Fit view**. Dragged positions reset on reload. |
+| Plan new work | Press **+**, describe the goal, and optionally choose **Adv → Runner override**. Submit with **Plan** or **Ctrl/Cmd+Enter**. **Esc** closes an idle dialog. |
+| Check a run | Watch for **Running**, **Exited OK — review**, or **Failed — details**. Expand a failure to see the diagnostic. |
 
-## Worktree walkthrough
+Edit task content, checklists, and dependencies in your editor. The server watches `.agentgraph/tasks/` and tells the board to reload the graph when files change. The latest run result lives in server memory. Restarting the server clears it and leaves the Markdown intact.
 
-Git needs a committed snapshot for worktrees. Review and commit the files you want in that snapshot before this step. Validation, context, previews and all tests work even before the first project commit.
+## Task format
+
+Save one UTF-8 Markdown file per task directly under `.agentgraph/tasks/`. Use the ID as the filename for easy lookup. The YAML `id` determines identity.
+
+For example, save this optional third task as `.agentgraph/tasks/demo-check.md` in the sample project.
+
+```markdown
+---
+id: demo-check
+title: Verify the two-book catalog
+status: planned
+runner: codex
+track: qa
+parent_ids: [demo-catalog]
+branch: feat/demo-check
+worktree: ../wt-demo-check
+---
+
+## Spec
+
+Read examples/catalog.csv without modifying it. Report any row that fails
+the agreed format and include the row number in the report.
+
+## Checklist
+
+- [ ] Confirm the header is title,author,year
+- [ ] Verify exactly two data rows with three fields and a four-digit year
+
+## Handoff Summary
+```
+
+Run `npm run agentgraph -- list` again. The new task is blocked until `demo-catalog` is `done`. You can still inspect `context demo-check` to see what information is missing.
+
+### Fields and sections
+
+| Field | Rules |
+| --- | --- |
+| `id` | Unique lowercase letters and digits, with single `-` or `_` separators. Quote values that YAML could interpret as numbers or booleans. |
+| `title` | Nonempty, single-line string. Quote titles containing YAML punctuation. |
+| `status` | `planned`, `queued`, `in_progress`, `review`, or `done`. |
+| `runner` | `claude`, `codex`, or `antigravity`. All three support previews. |
+| `track` | Optional nonempty, single-line label for board filtering. |
+| `parent_ids` | Ordered array of distinct direct prerequisites. Use `[]` for a root task. |
+| `branch` | Exactly `feat/<id>`. |
+| `worktree` | Exactly `../wt-<id>` with forward slashes on every platform. |
+
+Include each of the three headings exactly once, with the capitalization shown. **Spec** needs instructions. **Checklist** and **Handoff Summary** can start empty. Nested checklist items count toward progress. Quoted examples and checkboxes outside the checklist do not count.
+
+**A task is ready when its status is `planned` or `queued` and every direct parent is `done`.** Checking the last box does not change status. A successful run does not mark a task done. Git state and runner availability are checked separately.
+
+### What goes into a prompt
+
+1. Nonempty `AGENTS.md` and `CLAUDE.md` from the project root, in that order.
+2. The selected task’s ID, title, spec, and checklist.
+3. Each direct parent’s handoff in `parent_ids` order. A missing summary appears as `(empty)`.
+
+For `demo-check`, the only parent summary comes from `demo-catalog`. The earlier `demo-format` decision reaches the checker only if you repeat it in the spec or handoff. Include filenames, decisions, checks performed, and unresolved issues that the next task will need.
+
+The assembler omits parent specs, indirect ancestors, the selected task’s own handoff, chat history, and Git diffs. A live CLI can still read files available to it. See the [task schema](docs/task-schema.md) for parsing and validation details.
+
+## CLI reference
+
+From this repository, prefix each command with `npm run agentgraph --`. Use `npm run agentgraph -- --help` for the built-in usage guide.
+
+| Command | Effect |
+| --- | --- |
+| `init` | Create `.agentgraph/tasks/` and keep existing files. |
+| `validate` | Check the entire graph for invalid files, duplicate IDs, missing parents, and cycles. |
+| `list` | Show parents before children, with status, runner, progress, and readiness. |
+| `context <id>` | Print the assembled prompt for any task. |
+| `run <id> [--dry-run]` | Preview dispatch, including any reason the task is blocked. |
+| `run <id> --execute` | Launch the configured live runner for a ready task. |
+| `plan "<idea>" [--runner <name>]` | Ask Claude to generate task files and optionally override all runner assignments. |
+| `serve [--port N]` | Start the local API and serve the built board. |
+| `worktree create <id>` | Prepare or reuse a clean checkout without launching a runner. |
+| `worktree list` | List registered checkouts matching current task paths and branches. |
+| `worktree remove <id>` | Remove a clean, unlocked checkout and keep its branch. |
+
+### Use the CLI in another repository
+
+Build AgentGraph once. From the target repository’s root, replace the example path with the absolute path to your build.
+
+```sh
+node "/path/to/AgentBoard/dist/src/cli.js" init
+node "/path/to/AgentBoard/dist/src/cli.js" validate
+```
+
+The working directory controls where AgentGraph reads rules and tasks and resolves worktrees. The HTTP server also looks for `web/dist/` under that directory. To serve the board there, copy the built web bundle to that location.
+
+## Planning with Claude
+
+Planning requires an authenticated `claude` executable on `PATH`. The following example makes a live request and writes new task files.
+
+```sh
+npm run agentgraph -- plan "Add a CSV importer with row validation and tests" --runner codex
+```
+
+Claude runs from the project root and receives the idea plus existing task IDs and titles. The planner requests two to five tasks and accepts one to five valid results. `--runner codex` assigns the resulting work to Codex while Claude still creates the plan. With automatic routing, check for preview-only Antigravity assignments before executing.
+
+AgentGraph validates the combined graph before writing files. It refuses overwrites and rolls back new task files if a write fails. Review the generated specs, dependencies, and checklists before starting a run.
+
+**Image attachments** can be pasted into the board’s planning dialog. The server saves them under `.agentgraph/assets/` and appends Markdown links to the first generated spec. The planner prompt itself contains text only. The API accepts up to eight PNG, JPEG, GIF, or WebP files of up to 5 MiB each, subject to a 16 MiB total JSON body limit including Base64 encoding.
+
+## Live runs and worktrees
+
+Use a trusted repository with a committed snapshot. Install and authenticate the executable for your chosen runner. On Windows, use native executables because the adapters launch processes without a shell.
+
+| Runner | Live invocation |
+| --- | --- |
+| Claude | `claude -p --no-session-persistence` |
+| Codex | `codex exec --sandbox workspace-write --ephemeral -` |
+| Antigravity | Preview only. Choose Claude or Codex for execution. |
+
+Both live adapters receive the prompt on standard input and inherit the environment. A Git worktree separates working files but shares the repository and your user permissions. Review the task, project rules, and files accessible to the provider before running it.
+
+### Prepare and inspect a checkout
 
 ```sh
 npm run agentgraph -- worktree create demo-catalog
 npm run agentgraph -- worktree list
 git -C ../wt-demo-catalog status --short --branch
-npm run agentgraph -- worktree remove demo-catalog
 ```
 
-The first checkout starts from `HEAD`. Recreating a checkout resumes the existing `feat/demo-catalog` branch. Uncommitted changes in the source project and code on other branches do not automatically appear in the worktree. Integrate any parent code needed by the child before starting its branch. Task status and handoffs come from the project where you invoke the CLI.
+The first checkout creates `feat/demo-catalog` from `HEAD`. Recreating the checkout resumes the existing branch. Uncommitted files in the main checkout and code on other branches do not appear automatically.
 
-Cleanup refuses mismatched, locked or dirty checkouts, including untracked and ignored files. Review any files reported before retrying. Remove a task's checkout before deleting its Markdown file. Use `git worktree list` to inspect all registrations.
+**Dependencies pass summaries, not commits.** If a child needs its parent’s code or assets, integrate them into the child’s starting point before dispatch. For an existing child branch, check that it already contains the required changes.
 
-## Live execution
+### Execute and review
 
-Use only in a trusted project. Review the prompt and project rules first. The following command **invokes the configured provider CLI** and may consume account quota or incur charges according to that CLI's configuration.
+The first command below starts a live Codex session. AgentGraph can create the checkout automatically if you skipped the preparation step.
 
 ```sh
 npm run agentgraph -- run demo-catalog --execute
+git -C ../wt-demo-catalog status --short
+git -C ../wt-demo-catalog diff
 ```
 
-- A task can start when its status is `planned` or `queued` and all direct parents are `done`. Readiness describes these conditions. Executable availability and Git state are checked separately.
-- The runner needs an authenticated executable on `PATH`. On Windows, use native executables. Claude runs `claude -p --no-session-persistence`. Codex runs `codex exec --sandbox workspace-write --ephemeral -`. Both receive the prompt on stdin with the worktree as their working directory. Antigravity supports previews only.
-- AgentGraph has no service, database or provider API client. The external CLI inherits your environment, may read additional project files, and may contact its provider. A worktree isolates changes but shares the Git repository and user permissions.
-- Git locks the checkout for the run. Normal success and failure release the lock. If interrupted, check `git worktree list --porcelain` and verify the worker has stopped before using `git worktree unlock ../wt-demo-catalog`.
-- The CLI prints the result and leaves edits for review, including partial work after a failure. Review the diff and update the canonical task's checklist, status and handoff manually. AgentGraph never automatically commits, merges, retries or deletes branches.
+1. Inspect changed files and open any new files listed by `git status`. Plain `git diff` omits untracked files. A failed run can leave partial edits.
+2. Verify the result against the checklist. For the sample, check the header, record count, and year format.
+3. Commit and integrate the changes you want to keep. AgentGraph leaves commits, merges, and retries to you.
+4. In the **original project**, update the task’s checklist, handoff, and status. Run `list` to see which children are now ready.
+5. Once the checkout is clean, remove it before deleting its task file.
 
-## Code map
+```sh
+npm run agentgraph -- worktree remove demo-catalog
+```
 
-The [canvas design brief](docs/canvas-design.md) describes the planned visual workspace and its keyboard, file and execution behavior.
+Removal preserves the branch. Git locks the checkout during execution and AgentGraph releases the lock on normal success or failure.
 
-The [task contract](docs/task-schema.md) is implemented in [schema.ts](src/schema.ts), [parser.ts](src/parser.ts) and [dag.ts](src/dag.ts). The [CLI](src/cli.ts) uses the [context assembler](src/context.ts), [dispatcher](src/dispatcher.ts) and [worktree manager](src/worktrees.ts). To add a live adapter, implement [Runner](src/runners/types.ts) and register it in the dispatcher. Tests use disposable repositories and stand-in processes.
+## Local API
+
+`serve` binds to `127.0.0.1`. Keep it local. The server checks the host and any supplied origin against `localhost` and `127.0.0.1`. There is no account login, and both POST endpoints can invoke external CLIs.
+
+| Method and path | Request and response |
+| --- | --- |
+| `GET /api/graph` | Returns `{ tasks }` in dependency order, including progress, readiness, and the latest server run if available. A graph error returns HTTP 200 with `{ tasks: [], error }`. |
+| `GET /api/events` | Server-sent events named by the JSON `type` field. Refetch the graph on `graph`, `run-start`, or `run-exit`. |
+| `POST /api/plan` | Send `{"idea":"Add CSV export","runner":"codex"}`. Only `idea` is required. Returns `{ created }` with new IDs. One plan can run at a time per server. |
+| `POST /api/tasks/<id>/run` | Send `{}` to start live execution. HTTP 202 with `{ id }` means accepted. Blocked or already running tasks return 409. |
+
+POST requests require `Content-Type: application/json`. Run events report lifecycle changes. The graph retains up to the last 4,096 characters of successful output in memory. There is no live stdout stream. See [the shared API types](src/api.ts) for payloads, including optional plan images.
+
+## Development
+
+### Architecture
+
+```mermaid
+flowchart TD
+    Board["React board"] <-->|"JSON + server-sent events"| Server["Node HTTP server"]
+    Server --> Graph["Task parser and dependency graph"]
+    CLI["CLI"] --> Graph
+    Files[".agentgraph/tasks/*.md"] --> Graph
+    CLI --> Planner["Claude planner"]
+    Server --> Planner
+    Planner -->|"Validate and write"| Files
+    Graph --> Context["Context assembler"]
+    Rules["Project rules"] --> Context
+    Context --> Dispatch["Dispatcher"]
+    Dispatch --> Preview["Mock runner · print prompt"]
+    Dispatch --> Tree["Git worktree"]
+    Tree --> Live["Claude or Codex"]
+```
+
+| Location | Responsibility |
+| --- | --- |
+| [src/cli.ts](src/cli.ts) · [src/server.ts](src/server.ts) | Terminal commands, HTTP routes, task file watching, and events |
+| [schema.ts](src/schema.ts) · [parser.ts](src/parser.ts) · [dag.ts](src/dag.ts) | YAML validation, Markdown parsing with markdown-it, checklist counting, and graph ordering |
+| [planner.ts](src/planner.ts) · [context.ts](src/context.ts) | Generate tasks and assemble individual prompts |
+| [dispatcher.ts](src/dispatcher.ts) · [worktrees.ts](src/worktrees.ts) · [runners/](src/runners/) | Check readiness, manage Git checkouts, and invoke processes |
+| [web/src/](web/src/) | React 19, React Flow, track filtering, layout, and planning dialog |
+| [tests/](tests/) | Node test suite with disposable Git repositories and stand-in processes |
+| [docs/](docs/) | [Task contract](docs/task-schema.md) and [canvas design brief](docs/canvas-design.md). The brief includes proposed features. |
+
+### Build and test
+
+```sh
+npm run check
+npm run check:web
+npm test
+npm run build:web
+```
+
+The two checks type-check the backend and frontend separately. `npm test` builds the backend and runs the Node test suite without provider credentials. `npm run build:web` bundles the board into `web/dist/`.
+
+For frontend development, run `npm run agentgraph -- serve` on port 4173 and `npm run dev:web` in a second terminal. Open the URL Vite prints. Its `/api` proxy points to the real local server, so **Plan** and **Run** remain live. After backend edits, rebuild with `npm run build` and restart the server.
+
+To add a runner, implement the [Runner interface](src/runners/types.ts), register the adapter in the dispatcher, and test it with a stand-in executable. For a new runner name, update the schema, CLI options, planner routing, and board selector together.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| Missing `dist/src/cli.js` or stale commands | Run `npm run build` from the AgentGraph source directory. |
+| “Web UI not built” | Run `npm run build:web` and check that `web/dist/index.html` exists under the server’s working directory. |
+| Board stops updating | Run `validate`. Fix the first reported file or cycle. If the task directory was created after server startup, restart the server. |
+| Ready task fails to launch | Check the runner’s live support, executable on `PATH`, authentication, and whether Git has a first commit. |
+| Checkout cannot be reused or removed | Inspect `git worktree list --porcelain` and `git -C ../wt-demo-catalog status --short --ignored`. Mismatched branches, locks, untracked files, and ignored files can prevent cleanup. |
+| Interrupted run leaves a lock | Verify the worker has stopped and the lock belongs to that run before using `git worktree unlock ../wt-demo-catalog`. |

@@ -41,7 +41,7 @@ Define the encoding and column order for a book catalog. Record the result in th
 | `branch` | Exactly `feat/<id>`. |
 | `worktree` | Exactly `../wt-<id>`, relative to the project root, using forward slashes on every platform. |
 
-Start and end the frontmatter with a line containing `---`. Use plain YAML values without aliases. Extra fields such as `track` are ignored. Invalid fields, duplicate IDs, missing parents and cycles fail the whole graph. Cycle errors include the path. Deterministic traversal visits sorted filenames and recursively places parents before children in their declared order.
+Start and end the frontmatter with a line containing `---`. Use plain YAML values without aliases. The optional `track` field is a nonempty, single-line string used to filter the web board. Unknown fields are ignored. Invalid fields, duplicate IDs, missing parents and cycles fail the whole graph. Cycle errors include the path. Deterministic traversal visits sorted filenames and recursively places parents before children in their declared order.
 
 ## Sections and progress
 
