@@ -35,7 +35,7 @@ header > * { pointer-events: auto; }
 .run pre { white-space: pre-wrap; max-height: 140px; overflow: auto; margin: 4px 0 0; color: var(--text); }
 .card .primary { justify-self: start; }
 .react-flow__handle { opacity: 0; }
-.react-flow__controls-button { background: var(--card); border-color: var(--line); color: var(--text); }
+.react-flow__controls-button { background: var(--card); border-color: var(--line); color: var(--text); padding: 4px; } /* the global button padding hid the icons */
 .react-flow__controls-button svg { fill: currentColor; }
 .backdrop { position: fixed; z-index: 20; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; }
 .dialog { width: min(560px, 92vw); background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; display: grid; gap: 10px; }
