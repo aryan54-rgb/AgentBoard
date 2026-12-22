@@ -1,7 +1,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { command, openTeam } from "../src/team.js";
@@ -147,4 +147,8 @@ test("a job runs with its role's model and the lead's effort pick",async t=>{
   assert.deepEqual(m.jobs.map(j=>j.effort),["low",undefined]); // unknown efforts fall back to the role's
   await team.act({type:"run",id:m.id,version:m.version});
   assert.deepEqual(seen.sort(),[["gpt-5.1-codex","low"],["gpt-5.1-codex","medium"],["lead","high"]].sort());
+  const log=readFileSync(join(root,".agentgraph","delegations.md"),"utf8");
+  assert.match(log,new RegExp("## \\d{4}-\\d\\d-\\d\\d — Ran: Demo \\(`"+m.id+"`\\)"));
+  assert.match(log,/- engineer: codex, gpt-5\.1-codex, effort low — returned/);
+  assert.match(log,/- engineer: codex, gpt-5\.1-codex, effort medium — returned/);
 });

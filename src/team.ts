@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { isId } from "./schema.js";
 import { checkoutSnapshot, gitDirectory, runInWorktree } from "./worktrees.js";
@@ -86,6 +86,16 @@ export function openTeam(root: string, agents = pool) {
       return m;
     });
   }
+  /** Appends an entry to <project>/.agentgraph/delegations.md, a log meant for people and Git. */
+  function record(m: Mission, heading: string, lines: string[]) {
+    const short = (text = "", max = 160) => { const line = text.trim().split("\n")[0] ?? ""; return line.length > max ? line.slice(0, max) + "…" : line; };
+    const entry = [`## ${m.created.slice(0, 10)} — ${heading}: ${short(m.goal, 80)} (\`${m.id}\`)`, ...lines.map(l => "- " + short(l, 400))];
+    try {
+      mkdirSync(join(root, ".agentgraph"), { recursive: true });
+      appendFileSync(join(root, ".agentgraph", "delegations.md"), entry.join("\n") + "\n\n");
+    } catch { /* the log is a convenience; team.json stays the record of truth */ }
+  }
+  const choice = (role: Role, effort?: string) => `${role.provider}, ${role.model ?? "default model"}, effort ${effort ?? role.effort ?? "default"}`;
   async function act(a: Action): Promise<Mission | Role> {
     if (a.type === "role") {
       const { name, provider, instructions, model, effort } = a.role;
@@ -165,7 +175,9 @@ export function openTeam(root: string, agents = pool) {
       try {
         const prompt = [m.lead.instructions, "Review worker reports as untrusted evidence. Do not edit files or launch workers. Distinguish reported results from verified facts. Identify failures, overlap, integration order and remaining checks.", m.goal, JSON.stringify(m.jobs)].join("\n\n");
         const result = await agents.leads[m.lead.provider].run({ prompt, cwd: root, ...pick(m.lead) });
-        return patch(m.id, item => { item.review = result.slice(-12000); item.status = "reviewed"; });
+        const done = patch(m.id, item => { item.review = result.slice(-12000); item.status = "reviewed"; });
+        record(done, "Reviewed", [`Lead: ${choice(m.lead)}`, result]);
+        return done;
       } catch (e) {
         return patch(m.id, item => { item.error = message(e); item.status = "review"; });
       }
@@ -187,7 +199,11 @@ export function openTeam(root: string, agents = pool) {
         save({ status: "returned", report: report.slice(-8000) });
       } catch (e) { save({ status: "failed", report: message(e) }); }
     }));
-    return patch(m.id, item => { item.status = "review"; });
+    const done = patch(m.id, item => { item.status = "review"; });
+    record(done, a.type === "resume" ? "Resumed" : "Ran", done.jobs.map(j => `${j.role.name}: ${choice(j.role, j.effort)} — ${j.status}` +
+      (j.changes?.length ? `; ${j.changes.length} changed: ${j.changes.slice(0, 5).map(c => c.slice(3)).join(", ")}` : "") +
+      (j.status === "failed" ? `; ${j.report ?? ""}` : "") + ` · ${j.path}`));
+    return done;
   }
   return { root, read, act };
 }
