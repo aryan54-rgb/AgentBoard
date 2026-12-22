@@ -20,6 +20,7 @@ let failNext = false;
 http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/api/graph") return json(res, 200, { tasks: tasks.map((t) => ({ spec: `Spec for ${t.title}.`, ...t })) });
+  if (url.pathname === "/api/team" && req.method === "POST") return json(res, 501, { error: "The mock server does not run team actions." });
   if (url.pathname === "/api/team") return json(res, 200, { projects: ["mock"], missions: [], roles: [
     { name: "lead", provider: "claude", instructions: "Plan and review." }, { name: "engineer", provider: "codex", instructions: "Implement." }] });
   if (url.pathname === "/api/events") {
@@ -34,6 +35,13 @@ http.createServer(async (req, res) => {
     const id = `new-${tasks.length}`;
     tasks.push({ id, title: b.idea.slice(0, 40), status: "planned", runner: b.runner ?? "claude", parent_ids: ["demo-catalog"], progress: P(0, 1), ready: true });
     ping(); return json(res, 200, { created: [id] });
+  }
+  const r = url.pathname.match(/^\/api\/tasks\/([^/]+)\/runner$/);
+  if (req.method === "POST" && r) {
+    const t = tasks.find((x) => x.id === r[1]);
+    const { runner } = JSON.parse(await body(req));
+    if (!t || !["claude", "codex", "antigravity"].includes(runner)) return json(res, 400, { error: "bad task or runner" });
+    t.runner = runner; ping(); return json(res, 200, { id: t.id });
   }
   const m = url.pathname.match(/^\/api\/tasks\/([^/]+)\/run$/);
   if (req.method === "POST" && m) {
