@@ -210,10 +210,11 @@ export async function startServer(
         if (req.method === "GET") {
           const p = projectAt(url);
           let state;
-          try {
-            state = { ...teamOf(p).read(), ...(url.searchParams.has("snapshot") ? { snapshot: checkoutSnapshot(p.root) } : {}) };
-          } catch (e) { state = { roles: [], missions: [], error: e instanceof Error ? e.message : String(e) }; }
-          return json(res, 200, { projects: projects.map(x => x.root), ...state });
+          try { state = teamOf(p).read(); }
+          catch (e) { state = { roles: [], missions: [], error: e instanceof Error ? e.message : String(e) }; }
+          let snapshot; // optional: on failure the client keeps its previous one
+          if (url.searchParams.has("snapshot")) try { snapshot = checkoutSnapshot(p.root); } catch { /* not a Git checkout */ }
+          return json(res, 200, { projects: projects.map(x => x.root), ...state, ...(snapshot ? { snapshot } : {}) });
         }
         if (req.method !== "POST") throw new HttpError(405, "Method not allowed");
         const body = await readBody(req) as { project: string; action: Action };
