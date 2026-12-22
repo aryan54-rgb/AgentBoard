@@ -7,7 +7,8 @@ Snapshot: code at `441c563` on `main`, 22 December 2026, with nothing left uncom
 AgentGraph is one local app with two views and one shared project list.
 
 - **Task canvas.** Shows the Markdown tasks in `.agentgraph/tasks/` as a dependency graph. Each card can run its task in its own Git worktree, switch its agent, or hand itself to the team.
-- **Agent teams.** A lead (Claude by default) splits a goal into one to three jobs. Codex or AGY workers run them in parallel worktrees, and the lead reviews the reports.
+- **Agent teams.** A lead (Claude by default) splits a goal into one to three jobs. Codex or AGY workers run them in parallel worktrees, and the lead reviews the reports. Each role can name a model and effort, and the lead picks an effort per job.
+- **`agentgraph do "goal"`.** The same flow from any project's terminal: plan, confirm, run, review. Each step is logged to `.agentgraph/delegations.md`. This is the main direction now: **one agent that delegates**. Judge new work against it.
 
 Until this session the canvas (port 4173) and Teams (port 4174) were separate apps with separate servers and history. They are now one server, one window and one desktop shortcut.
 
@@ -71,6 +72,13 @@ To work on the UI without the backend, run `$env:PORT=4191; node web/mock-server
 - `f7cfc01` Refetch after reconnect, show offline state, drop stale responses, keep the last good graph on errors.
 - `4a2372d` The canvas zoom icons show again.
 
+**The delegating agent**
+- `fd6e20d` A CLI can take its prompt as an argument.
+- `81a2e5d` Per-role model and effort, and a per-job effort chosen by the lead. This also fixed AGY jobs, which had been running with no prompt.
+- `618e7f1` A delegation log in `.agentgraph/delegations.md`.
+- `cf971a4` `agentgraph do`, plus `--model`/`--effort` on `team role`.
+- `7d8289e` Model and effort in the role editor.
+
 **Fixes from an independent code review**
 - `a518341` A failed checkout snapshot no longer blanks team data.
 - `677c4d3` The agent picker saves once, where the user stops. Focus follows Delegate. Goals over 12,000 characters are flagged.
@@ -108,6 +116,7 @@ These follow the status table in [docs/product-review.md](docs/product-review.md
 5. **Runner timeouts and cancellation (finding 8).** A hung provider CLI hangs its run forever.
 6. **Attachment delivery (finding 7)** and a **cross-process plan lock (finding 5)**.
 7. **Antigravity on Run.** It is still preview-only. Delegating to the AGY team role is the workaround.
+8. **`do` has not run against real providers yet.** Try it on a small goal. Watch the AGY argument-length limit: on Windows the prompt must fit in about 32,000 characters.
 
 **Not built on purpose.** An earlier suggestion asked for Dashboard, Shared Memory, Run History and Settings pages. They were left out because the canvas and teams views cover running work and provider switching. Run History depends on item 2.
 

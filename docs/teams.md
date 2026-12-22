@@ -2,6 +2,37 @@
 
 Start with one goal and one lead. For example, give Claude the architecture decisions, delegate an isolated parser change to Codex and send an independent settings panel to AGY. Save integration tests for the next round if they depend on either result.
 
+## One command from any project
+
+Install the command once from the AgentGraph folder. `npm link` puts `agentgraph` on your PATH.
+
+```powershell
+npm ci
+npm run build
+npm link
+```
+
+Then, from the Git root of any project:
+
+```powershell
+agentgraph do "Add pagination to the search API and write the client contract"
+```
+
+The lead inspects the project and proposes one to three jobs. Each job prints with its worker, model, effort and scope. Nothing launches until you answer **y**; add `--yes` to skip the question, for example in a script. The workers then run in parallel Git worktrees and the lead reviews their reports.
+
+If any job fails, `do` stops before the review, so no more quota is spent. Continue with `team resume` or `team review` (see below).
+
+Every run, resume and review appends an entry to `.agentgraph/delegations.md` in the project. The entry lists each job's worker, model, effort, outcome, changed files and worktree. Nothing is committed or merged for you.
+
+**Choosing models and effort.** Each role may name a model and an effort (`low`, `medium` or `high`). Without them, each CLI uses its own default. The lead also picks an effort for each job: low for mechanical edits, medium for a clear feature or fix, high for hard design. Its pick wins over the role's.
+
+```powershell
+agentgraph team role engineer codex "Keep patches small. Run the affected tests." --model gpt-5.1-codex --effort medium
+agentgraph team role lead claude "Plan, delegate and check evidence." --effort high
+```
+
+You can set the same fields in the app under **Agent teams → Team roles**.
+
 ## Open agent teams
 
 Agent teams live in the same AgentGraph window as the task canvas. Run these from AgentGraph after installing dependencies. The second serve example shows how to open several projects on another port. Substitute actual trusted Git roots.
@@ -16,7 +47,7 @@ npm run agentgraph -- serve "D:\work\app" "D:\work\api" --port 4180
 
 Open the printed URL. By default it is [127.0.0.1:4173](http://127.0.0.1:4173). Choose **Agent teams** in the sidebar, or **Delegate to team** on a canvas card to start from that task. Choose a project, edit the **Lead** or any worker role, then describe the goal. Each role has a unique name, a provider and instructions. The lead sees the worker roster and chooses one to three assignments. Worker scopes are instructions. Review them for overlap and make sure each job can run independently from the recorded commit. A worktree shares your repository and user permissions.
 
-**Plan** calls the configured lead. **Launch** starts live CLI processes in separate Git worktrees. **Review** sends the goal, assignments, paths, change lists, previous attempts and worker reports to the lead for synthesis. These actions can share project data and use quota. CLI accounts and default models come from your local installations. Check that the native executables are signed in and available on PATH. AGY support uses the `agy` CLI in sandboxed print mode. Provider-specific approval settings may limit edits or test commands.
+**Plan** calls the configured lead. **Launch** starts live CLI processes in separate Git worktrees. **Review** sends the goal, assignments, paths, change lists, previous attempts and worker reports to the lead for synthesis. These actions can share project data and use quota. CLI accounts and default models come from your local installations. Check that the native executables are signed in and available on PATH. AGY support uses the `agy` CLI in sandboxed print mode, with the prompt passed as its `-p` argument. Provider-specific approval settings may limit edits or test commands.
 
 ## Work from any repository
 

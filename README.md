@@ -29,6 +29,8 @@ flowchart LR
 
 ## Daily work with a team
 
+To delegate from any project's terminal, run `agentgraph do "<goal>"` (install it with `npm link`; see [docs/teams.md](docs/teams.md)). The lead plans, you confirm, workers run with the model and effort chosen for each job, the lead reviews, and an entry is added to `.agentgraph/delegations.md`.
+
 The task canvas and [agent teams](docs/teams.md) share one window, one server and one project list. Choose **Agent teams** in the sidebar for a Claude lead, Codex workers and AGY in one project or across multiple trusted Git repositories. Set roles, review assignments, launch independent workers and resume failed jobs in place. On the canvas, **Delegate to team** turns a task card into a team goal and the card then shows that delegation's status. Team history lives in the Git directory, separate from the Markdown tasks.
 
 ## Quick start
@@ -238,6 +240,7 @@ From this repository, prefix each command with `npm run agentgraph --`. Use `npm
 | `run <id> [--dry-run]` | Preview dispatch, including any reason the task is blocked. |
 | `run <id> --execute` | Launch the configured live runner for a ready task. |
 | `plan "<idea>" [--runner <name>]` | Ask Claude to generate task files and optionally override all runner assignments. |
+| `do "<goal>" [--yes]` | Plan with the team lead, confirm, run the workers, then have the lead review them. Live: uses provider quota. |
 | `serve [project ...] [--port N] [--app]` | Start the local API and serve the canvas and agent teams for each project (default: the current folder). |
 | `worktree create <id>` | Prepare or reuse a clean checkout without launching a runner. |
 | `worktree list` | List registered checkouts matching current task paths and branches. |
