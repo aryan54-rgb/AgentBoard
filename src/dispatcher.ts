@@ -19,6 +19,11 @@ export function blockedReason(tasks: Task[], task: Task): string | undefined {
   if (pending.length) return `Waiting for parents: ${pending.join(", ")}`;
 }
 
+/** Why a task's runner cannot start live work here, if it cannot. */
+export function missingRunner(name: RunnerName, registry: Registry = runners): string | undefined {
+  if (!registry[name]) return `No live runner for ${name}.`;
+}
+
 export async function dispatch(
   root: string,
   tasks: Task[],

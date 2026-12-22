@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { basename, extname, join, resolve, sep } from "node:path";
 import type { GraphResponse, PlanRequest, PlanResponse, RunState, ServerEvent, TaskView } from "./api.js";
 import { getTask, loadGraph } from "./dag.js";
-import { blockedReason, dispatch, type Registry } from "./dispatcher.js";
+import { blockedReason, dispatch, missingRunner, type Registry } from "./dispatcher.js";
 import { planTasks } from "./planner.js";
 import { parseTask } from "./parser.js";
 import { isId, runners, type RunnerName } from "./schema.js";
@@ -129,6 +129,9 @@ export async function startServer(
     const reason = blockedReason(tasks, task);
     if (reason) throw new HttpError(409, reason);
     if (runs.get(id)?.state === "running") throw new HttpError(409, `Task ${id} is already running`);
+    // Refuse before run-start so an unsupported runner never looks like a launched run.
+    const missing = missingRunner(task.runner, opts.registry);
+    if (missing) throw new HttpError(409, `${missing} Pick another agent on the card, or delegate the task to the team.`);
     runs.set(id, { state: "running" });
     emit({ type: "run-start", id });
     const finish = (state: Exclude<RunState, "running">, extra: Partial<Run>, error?: string) => {

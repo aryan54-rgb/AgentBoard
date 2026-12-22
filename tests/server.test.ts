@@ -172,3 +172,14 @@ test("assigning an agent rewrites only the runner line", async t => {
   assert.equal((await call("POST", "/api/tasks/a/runner?project=9", { runner: "codex" })).status, 404);
   assert.deepEqual(readdirSync(join(root, ".agentgraph", "tasks")).sort(), ["a.md", "b.md", "c.md"]);
 });
+
+test("a runner without live support is refused before any run starts", async t => {
+  const { call, events } = await setup(t, { claude: { async run() { return "ok"; } } });
+  const ev = events();
+  await call("GET", "/api/graph");
+  const res = await call("POST", "/api/tasks/b/run", {}); // b uses codex, which is not registered here
+  assert.equal(res.status, 409);
+  assert.match(res.body.error, /No live runner for codex/);
+  assert.equal(((await call("GET", "/api/graph")).body as GraphResponse).tasks.find(x => x.id === "b")!.run, undefined);
+  assert.ok(!ev.seen.some(e => e.type === "run-start"));
+});
