@@ -1,6 +1,8 @@
 export type Provider = "claude" | "codex" | "agy";
-export type Role = { name: string; provider: Provider; instructions: string };
-type Job = { role: Role; task: string; scope: string; id: string; path: string;
+export type Effort = "low" | "medium" | "high";
+/** model and effort are optional; without them each CLI uses its own default. */
+export type Role = { name: string; provider: Provider; instructions: string; model?: string; effort?: Effort };
+type Job = { role: Role; task: string; scope: string; id: string; path: string; effort?: Effort /* the lead's pick */;
   attempts?: { role: Role; report?: string }[];
   status: "pending" | "running" | "returned" | "failed"; report?: string; changes?: string[] };
 export type Mission = { id: string; goal: string; created: string; base: string; lead: Role; jobs: Job[];

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openTeam } from "../src/team.js";
+import { command, openTeam } from "../src/team.js";
 import { startServer } from "../src/server.js";
 import type { Runner } from "../src/runners/types.js";
 
@@ -20,7 +20,8 @@ function fixture(t: TestContext) {
   commit();
   return {root,commit};
 }
-function providers(lead:Runner,worker:Runner) {
+type Agent=NonNullable<Parameters<typeof openTeam>[1]>["leads"]["claude"];
+function providers(lead:Agent,worker:Agent) {
   return { leads:{claude:lead,codex:lead,agy:lead}, workers:{claude:worker,codex:worker,agy:worker} };
 }
 const jobs = [{role:"engineer",scope:"src",task:"Implement"}, {role:"tester",scope:"tests",task:"Verify"}];
@@ -122,4 +123,28 @@ test("dashboard only updates selected projects and shares state with terminal",a
   assert.equal(openTeam(a.root).read().roles[0]?.provider,"claude");
   assert.equal(openTeam(b.root).read().roles[0]?.provider,"codex");
   assert.equal((await (await fetch(url+"?project=1")).json()).roles[0].provider,"codex");
+});
+test("each provider gets its model and effort flags; agy takes the prompt as an argument",()=>{
+  const all={model:"m1",effort:"high" as const};
+  assert.deepEqual(command("claude",true,all).args,["-p","--no-session-persistence","--tools","Read,Glob,Grep","--model","m1","--effort","high"]);
+  assert.deepEqual(command("codex",false,all).args,["exec","--sandbox","workspace-write","--ephemeral","-m","m1","-c","model_reasoning_effort=high","-"]);
+  assert.deepEqual(command("codex",true,{}).args,["exec","--sandbox","read-only","--ephemeral","-"]);
+  const agy=command("agy",false,all);
+  assert.deepEqual([agy.args,agy.promptAsArg],[["--sandbox","--model","m1","--effort","high","-p"],true]);
+  assert.deepEqual(command("agy",true,{}).args,["--sandbox","--mode","plan","-p"]);
+});
+test("a job runs with its role's model and the lead's effort pick",async t=>{
+  const {root}=fixture(t);
+  const seen:unknown[]=[];
+  const lead={async run(i:{effort?:string}){seen.push(["lead",i.effort]);return JSON.stringify({jobs:[{role:"engineer",effort:"low",scope:"src",task:"Rename"},{role:"engineer",effort:"huge",scope:"lib",task:"Fix"}]});}};
+  const worker={async run(i:{model?:string;effort?:string}){seen.push([i.model,i.effort]);return "ok";}};
+  const team=openTeam(root,providers(lead,worker));
+  await assert.rejects(team.act({type:"role",role:{name:"engineer",provider:"codex",instructions:"Edit",model:"--dangerous"}}),/Invalid model/);
+  await team.act({type:"role",role:{name:"engineer",provider:"codex",instructions:"Edit",model:"gpt-5.1-codex",effort:"medium"}});
+  await team.act({type:"role",role:{name:"lead",provider:"claude",instructions:"Plan",effort:"high"}});
+  await team.act({type:"plan",goal:"Demo"});
+  const m=team.read().missions[0]!;
+  assert.deepEqual(m.jobs.map(j=>j.effort),["low",undefined]); // unknown efforts fall back to the role's
+  await team.act({type:"run",id:m.id,version:m.version});
+  assert.deepEqual(seen.sort(),[["gpt-5.1-codex","low"],["gpt-5.1-codex","medium"],["lead","high"]].sort());
 });
