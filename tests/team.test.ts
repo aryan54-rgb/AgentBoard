@@ -46,9 +46,11 @@ test("lead delegates to parallel workers, preserves failure edits, review sees b
   const agents=providers(lead,worker);
   const team=openTeam(root,agents);
   await team.act({type:"role",role:{name:"qa",provider:"agy",instructions:"Review test results"}});
-  await team.act({type:"plan",goal:"Demo"});
+  await assert.rejects(team.act({type:"plan",goal:"Demo",task:"../x"}),/Invalid task id/);
+  await team.act({type:"plan",goal:"Demo",task:"canvas-node"});
   const m=team.read().missions[0]!;
   assert.equal(m.status,"proposed");
+  assert.equal(m.task,"canvas-node");
   assert.equal(paths.length,0);
   assert.match(leads[0]!,/Review test results/);
   await team.act({type:"assign",id:m.id,version:m.version,index:1,role:"qa"});

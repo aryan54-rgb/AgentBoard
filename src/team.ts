@@ -88,6 +88,8 @@ export function openTeam(root: string, agents = pool) {
     }
     if (a.type === "plan" || a.type === "propose") {
       const goal = field(a.goal, 12000);
+      const task = a.type === "plan" ? a.task : undefined;
+      if (task !== undefined && !isId(task)) throw Error("Invalid task id");
       const snap = checkoutSnapshot(root);
       if (!snap.head || /^0+$/.test(snap.head)) throw Error("Commit a starting revision first");
       const id = randomBytes(5).toString("hex");
@@ -95,7 +97,7 @@ export function openTeam(root: string, agents = pool) {
         if (state.missions.some(m => m.status === "planning")) throw Error("Planning already in progress");
         const lead = state.roles.find(r => r.name === "lead")!;
         state.missions.unshift({ id, goal, base: snap.head!, created: new Date().toISOString(), lead,
-          status: "planning", jobs: [], version: 0, ownerPid: process.pid, external: a.type === "propose" });
+          status: "planning", jobs: [], version: 0, ownerPid: process.pid, external: a.type === "propose", ...(task ? { task } : {}) });
         return state.roles;
       });
       const lead = roles.find(r => r.name === "lead")!;

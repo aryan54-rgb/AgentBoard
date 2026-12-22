@@ -5,9 +5,10 @@ type Job = { role: Role; task: string; scope: string; id: string; path: string;
   status: "pending" | "running" | "returned" | "failed"; report?: string; changes?: string[] };
 export type Mission = { id: string; goal: string; created: string; base: string; lead: Role; jobs: Job[];
   status: "planning" | "proposed" | "running" | "review" | "reviewing" | "reviewed" | "failed";
-  error?: string; review?: string; version: number; ownerPid?: number; external?: boolean };
+  error?: string; review?: string; version: number; ownerPid?: number; external?: boolean;
+  task?: string /* canvas task id this delegation came from */ };
 export type TeamState = { roles: Role[]; missions: Mission[] };
-export type Action = { type: "role"; role: Role } | { type: "plan"; goal: string } |
+export type Action = { type: "role"; role: Role } | { type: "plan"; goal: string; task?: string } |
   { type: "propose"; goal: string; jobs: unknown } |
   { type: "assign" | "resume"; id: string; index: number; role: string; version: number } |
   { type: "run" | "review"; id: string; version: number };
