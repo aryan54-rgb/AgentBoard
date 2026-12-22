@@ -31,20 +31,28 @@ function Board({ project, missions, onDelegate, onOpenMission }: {
   const { fitView } = useReactFlow();
   const q = "?project=" + project;
 
+  const latest = useRef(0);
   const refetch = useCallback(async () => {
+    const seq = ++latest.current;
     try {
-      const res = await fetch("/api/graph" + q);
-      setGraph(await res.json());
+      const res = await fetch("/api/graph" + q).catch((e) => { throw Error(`Cannot reach the server: ${e instanceof Error ? e.message : e}`); });
+      const body: GraphResponse = await res.json();
+      if (seq !== latest.current) return; // a newer request is on its way
+      if (!res.ok) throw Error(body.error ?? `Server error ${res.status}`);
+      // On a broken task file keep the last good cards on screen, with the error above them.
+      setGraph((prev) => (body.error ? { tasks: prev.tasks, error: body.error } : body));
       setLoadError("");
     } catch (e) {
-      setLoadError(`Cannot reach the server: ${e instanceof Error ? e.message : e}`);
+      if (seq === latest.current) setLoadError(e instanceof Error ? e.message : String(e));
     }
   }, [q]);
 
   useEffect(() => {
     void refetch();
     const es = new EventSource("/api/events");
+    es.onopen = () => void refetch(); // after a reconnect too: events sent while offline are lost
     es.onmessage = () => void refetch(); // every ServerEvent triggers a refetch
+    es.onerror = () => setLoadError("Connection lost. Reconnecting…");
     return () => es.close();
   }, [refetch]);
 
@@ -115,7 +123,11 @@ function Board({ project, missions, onDelegate, onOpenMission }: {
         </nav>
         <button className="fit" onClick={() => fitView({ duration: 200, padding: 0.2 })}>Fit view</button>
       </header>
-      {(graph.error || loadError) && <div className="banner" role="alert">{graph.error ?? loadError}</div>}
+      {(loadError || graph.error) && (
+        <div className="banner" role="alert">
+          {loadError || graph.error}{graph.tasks.length ? " Showing the last loaded tasks." : ""}
+        </div>
+      )}
       {!graph.tasks.length && !graph.error && (
         <div className="empty">No tasks yet. Press + to describe something to plan.</div>
       )}
