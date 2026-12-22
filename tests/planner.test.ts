@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -52,4 +52,27 @@ test("runner override applies and new nodes may depend on existing ones", async 
   const graph = loadGraph(root);
   assert.deepEqual(graph.map((x) => x.runner), ["codex", "antigravity"]);
   assert.deepEqual(graph[1]!.parent_ids, ["old"]);
+});
+
+test("a spec that would lose instructions is refused, fenced headings are kept", async (t) => {
+  const { root, files } = setup(t);
+  for (const spec of ["Build UI\n\n## Constraints\nNever edit other files.", "Build UI\n\n# Rules\nKeep it small.", "Build UI\n\nRules\n---\nKeep it small."]) {
+    await assert.rejects(planTasks(root, "x", { run: reply(node("ui", [], { spec })) }), /would lose instructions/, spec);
+    assert.deepEqual(files(), []);
+  }
+  const fenced = "Build UI\n\n### Constraints\nNever edit other files.\n\n```md\n## Example heading\n```";
+  await planTasks(root, "x", { run: reply(node("ui", [], { spec: fenced })) });
+  assert.equal(loadGraph(root)[0]!.spec, fenced);
+});
+
+test("a plan is checked against the task files as they are after the provider replies", async (t) => {
+  const { root, files } = setup(t);
+  await planTasks(root, "x", { run: reply(node("first")) });
+  const dir = join(root, ".agentgraph", "tasks");
+  const renaming: Runner = { run: async () => {
+    renameSync(join(dir, "first.md"), join(dir, "first.bak")); // edited while the planner was busy
+    return "```json\n" + JSON.stringify({ tasks: [node("second", ["first"])] }) + "\n```";
+  } };
+  await assert.rejects(planTasks(root, "y", { run: renaming }), /missing parent first/);
+  assert.deepEqual(files(), ["first.bak"]);
 });

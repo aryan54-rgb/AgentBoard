@@ -26,7 +26,7 @@ Routing rules for "runner":
 
 Rules:
 - ids: lowercase letters/digits separated by - or _; parent_ids must reference existing or new ids; no cycles.
-- spec: self-contained (agents never see this chat), with file scope and acceptance criteria.
+- spec: self-contained (agents never see this chat), with file scope and acceptance criteria. Inside a spec use only ### or deeper headings.
 - checklist: 2-5 concrete items.
 - track: a short lane name such as "backend" or "ui".
 
@@ -44,7 +44,7 @@ function extractJson(output: string): unknown {
 }
 
 function toMarkdown(raw: unknown, index: number, override: RunnerName | undefined, extra: string | undefined,
-  linkTargets?: Map<string, string>): string {
+  linkTargets?: Map<string, string>): { source: string; task: Task } {
   const n = raw as Record<string, unknown>;
   if (typeof raw !== "object" || !raw) throw new Error(`Planned task ${index + 1} is not an object`);
   const { id, title, track, parent_ids, spec, checklist } = n;
@@ -54,7 +54,7 @@ function toMarkdown(raw: unknown, index: number, override: RunnerName | undefine
     throw new Error(`Planned task ${id} needs a checklist of single-line strings`);
   }
   if (track !== undefined && typeof track !== "string") throw new Error(`Planned task ${id} track must be a string`);
-  // Invalid values (e.g. bad runner) are rejected by parseTask in planTasks.
+  // Invalid values (e.g. bad runner) are rejected by parseTask below.
   const front = stringify({
     id, title, status: "planned", runner: override ?? n.runner,
     parent_ids: linkTargets && Array.isArray(parent_ids) ? parent_ids.map(parent =>
@@ -63,7 +63,13 @@ function toMarkdown(raw: unknown, index: number, override: RunnerName | undefine
     ...(track ? { track } : {}), branch: `feat/${id}`, worktree: `../wt-${id}`,
   }, { lineWidth: 0 });
   const body = index === 0 && extra ? `${spec.trim()}\n\n${extra.trim()}` : spec.trim();
-  return `---\n${front}---\n\n## Spec\n\n${body}\n\n## Checklist\n\n${checklist.map((c) => `- [ ] ${c.trim()}`).join("\n")}\n\n## Handoff Summary\n`;
+  const source = `---\n${front}---\n\n## Spec\n\n${body}\n\n## Checklist\n\n${checklist.map((c) => `- [ ] ${c.trim()}`).join("\n")}\n\n## Handoff Summary\n`;
+  // A # or ## heading (or a --- underline) in the spec would end the section and silently drop instructions.
+  const parsed = parseTask(source);
+  if (parsed.spec !== body.replace(/\r\n?/g, "\n") || parsed.progress.total !== checklist.length) {
+    throw new Error(`Planned task ${id} would lose instructions when saved. Use ### or deeper headings inside its spec and plain checklist items.`);
+  }
+  return { source, task: parsed };
 }
 
 export async function planTasks(
@@ -72,19 +78,18 @@ export async function planTasks(
   opts: { runner?: RunnerName; run?: Runner; extraSpec?: string } = {},
 ): Promise<string[]> {
   if (!idea.trim()) throw new Error("Idea must not be empty");
-  const targets = existsSync(join(root, ".agentgraph", ".views.json")) ? new Map<string, string>() : undefined;
-  const existing = loadGraph(root, targets);
-  const output = await (opts.run ?? claudeRunner).run({ prompt: buildPrompt(idea, existing), cwd: root });
+  const output = await (opts.run ?? claudeRunner).run({ prompt: buildPrompt(idea, loadGraph(root)), cwd: root });
   const json = extractJson(output);
   const list = (json as { tasks?: unknown } | null)?.tasks;
   if (!Array.isArray(list) || !list.length) throw new Error('Planner output must be {"tasks":[...]} with at least one task');
   if (list.length > maxTasks) throw new Error(`Planner returned ${list.length} tasks; the limit is ${maxTasks}`);
 
-  const nodes = new Map(existing.map((t) => [t.id, t]));
+  // Reread after the provider call: task files may have changed while it ran.
+  const targets = existsSync(join(root, ".agentgraph", ".views.json")) ? new Map<string, string>() : undefined;
+  const nodes = new Map(loadGraph(root, targets).map((t) => [t.id, t]));
   const files: [string, string][] = [];
   list.forEach((raw, i) => {
-    const source = toMarkdown(raw, i, opts.runner, opts.extraSpec, targets);
-    const task = parseTask(source);
+    const { source, task } = toMarkdown(raw, i, opts.runner, opts.extraSpec, targets);
     if (nodes.has(task.id)) throw new Error(`Duplicate task ID ${task.id}`);
     nodes.set(task.id, task);
     files.push([task.id, source]);
