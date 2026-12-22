@@ -79,6 +79,18 @@ npm run agentgraph -- serve --app
 
 For a double-click launcher, create a shortcut with target `node "<repo>\dist\src\cli.js" serve --app` and **Start in** the project folder that contains `.agentgraph/`. Run `npm run build` and `npm run build:web` first. Closing the console window stops the server; closing the app window does not.
 
+[scripts/AgentGraphLauncher.cs](scripts/AgentGraphLauncher.cs) builds a windowless launcher instead. Compile it with the .NET Framework compiler, then point a shortcut at the exe with the AgentGraph folder as its only argument.
+
+```powershell
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /out:"$env:LOCALAPPDATA\AgentGraph\AgentGraph.exe" /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll scripts\AgentGraphLauncher.cs
+```
+
+It starts `serve` on port 4173 without a console, or reuses the server already there, then opens the browser. Closing the browser leaves that server running. Stop it after a rebuild, or the launcher keeps reusing the old code:
+
+```powershell
+Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object CommandLine -match 'cli\.js"? (team )?serve' | ForEach-Object { Stop-Process -Id $_.ProcessId }
+```
+
 > [!IMPORTANT]
 > The CLI’s `run` command defaults to a preview. **Run** on the board starts a live dispatch immediately. **Plan** and the CLI’s `plan` command invoke Claude. These actions can use provider quota and incur charges.
 
@@ -364,7 +376,7 @@ To add a runner, implement the [Runner interface](src/runners/types.ts), registe
 | --- | --- |
 | Missing `dist/src/cli.js` or stale commands | Run `npm run build` from the AgentGraph source directory. |
 | “Web UI not built” | Run `npm run build:web` in the AgentGraph folder and check that `web/dist/index.html` exists. |
-| Changes do not appear | An older server may still own the port. Close every AgentGraph server window, run `npm run build` and `npm run build:web`, then start `serve` again. |
+| Changes do not appear | An older server may still own the port, possibly one the desktop launcher started without a window. Stop it as shown under [Desktop window](#desktop-window-windows), run `npm run build` and `npm run build:web`, then start `serve` again. |
 | Board stops updating | Run `validate`. Fix the first reported file or cycle. If the task directory was created after server startup, restart the server. |
 | Ready task fails to launch | Check the runner’s live support, executable on `PATH`, authentication, and whether Git has a first commit. |
 | Checkout cannot be reused or removed | Inspect `git worktree list --porcelain` and `git -C ../wt-demo-catalog status --short --ignored`. Mismatched branches, locks, untracked files, and ignored files can prevent cleanup. |
