@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { Action, Mission, Provider, Role, Snapshot, TeamState } from "../../src/teamApi";
+import type { Action, Effort, Mission, Provider, Role, Snapshot, TeamState } from "../../src/teamApi";
 import "./teams.css";
 
 export type TeamData = TeamState & { projects: string[]; snapshot?: Snapshot; error?: string };
 export type Draft = { goal: string; task?: string }; // task: the canvas node being delegated
 const names = { claude: "Claude", codex: "Codex", agy: "AGY" };
+// "Codex · gpt-5.1-codex · high": provider, then the model and effort when set.
+const setup = (role: Role, effort = role.effort) => [names[role.provider], role.model, effort].filter(Boolean).join(" · ");
 export const basename = (path: string) => path.split(/[\\/]/).pop();
 function Mark({ provider }: { provider: Provider }) {
   return <span className={"mark " + provider} aria-hidden>{provider === "claude" ? "✳" : provider === "agy" ? "△" : "›_"}</span>;
@@ -70,7 +72,7 @@ export function Teams({ data, connected, path, refresh, mission, select, draft, 
         <h2>Team roles</h2>
         <p>Choose a role to change its provider or instructions. The lead can assign up to three parallel jobs.</p>
         {data.roles.map(r=><button key={r.name} className="role" onClick={()=>setEdit(r)}><Mark provider={r.provider}/>
-          <span><strong>{r.name}</strong><small>{r.instructions}</small></span><span>{names[r.provider]}　›</span></button>)}
+          <span><strong>{r.name}</strong><small>{r.instructions}</small></span><span>{setup(r)}　›</span></button>)}
         <button className="add" onClick={()=>setEdit({name:"",provider:"codex",instructions:""})}>＋ Add role</button>
       </> : <>
         <h1 tabIndex={-1}>{m.goal}</h1>
@@ -78,7 +80,7 @@ export function Teams({ data, connected, path, refresh, mission, select, draft, 
         <details><summary><Mark provider={m.lead.provider}/>{names[m.lead.provider]} · Lead</summary><p>{m.lead.instructions}</p></details>
         {m.error && <p role="alert">{m.error}</p>}
         {m.jobs.map((job,i)=><section key={job.id}>
-          <div className="line"><strong><Mark provider={job.role.provider}/>{job.role.name} · {names[job.role.provider]}</strong>
+          <div className="line"><strong><Mark provider={job.role.provider}/>{job.role.name} · {setup(job.role, job.effort)}</strong>
           {m.status === "proposed" ? <select aria-label={"Reassign job "+(i+1)} value="" disabled={disabled} onChange={e=>void act({type:"assign",id:m.id,index:i,version:m.version,role:e.target.value})}>
             <option value="" disabled>Reassign</option>{data.roles.filter(r=>r.name!=="lead").map(r=><option key={r.name} value={r.name}>{r.name} · {names[r.provider]}</option>)}</select> : <b>{job.status}</b>}</div>
           <p>{job.role.instructions}</p><div className="task">{job.task}</div>
@@ -111,6 +113,10 @@ function RoleEditor({initial,close,busy,error,save,roles}:{initial:Role;close:()
     <h2>{initial.name?"Edit role":"Add role"}</h2>
     <label>Name<input required maxLength={40} pattern="[a-z0-9]+([_\-][a-z0-9]+)*" title="Lowercase letters and digits separated by single hyphens or underscores" disabled={!!initial.name} value={r.name} onChange={e=>set({...r,name:e.target.value})}/></label>
     <label>Provider<select value={r.provider} onChange={e=>set({...r,provider:e.target.value as Provider})}>{Object.entries(names).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+    <label>Model<input maxLength={80} placeholder="CLI default" pattern="[A-Za-z0-9][\w.:\/\-]*" title="Letters, digits and . : / _ -" value={r.model ?? ""}
+      onChange={e=>{const {model:_,...rest}=r; set(e.target.value ? {...rest,model:e.target.value} : rest);}}/></label>
+    <label>Effort<select value={r.effort ?? ""} onChange={e=>{const {effort:_,...rest}=r; set(e.target.value ? {...rest,effort:e.target.value as Effort} : rest);}}>
+      <option value="">CLI default</option>{["low","medium","high"].map(x=><option key={x} value={x}>{x}</option>)}</select></label>
     <label>Instructions<textarea required maxLength={4000} value={r.instructions} onChange={e=>set({...r,instructions:e.target.value})}/></label>
     <p>Saved for future plans. Reassign a pending job to apply an updated worker role.</p>
     {error && <p role="alert">{error}</p>}
