@@ -92,7 +92,7 @@ The canvas lays out tasks from left to right by dependency depth. Each card show
 | Focus on one area | Select a track. Prerequisites from other tracks stay visible but dimmed. |
 | Rearrange the graph | Drag cards, pan, zoom, or choose **Fit view**. Dragged positions reset on reload. |
 | Plan new work | Press **+**, describe the goal, and optionally choose **Adv → Runner override**. Submit with **Plan** or **Ctrl/Cmd+Enter**. **Esc** closes an idle dialog. |
-| Check a run | Watch for **Running**, **Exited OK — review**, or **Failed — details**. Expand a failure to see the diagnostic. |
+| Check a run | Watch for **Running**, **Exited OK — review**, or **Failed — details**. Expand a result to see the output or diagnostic. **Run again** sits inside a successful result so a finished run is not repeated by accident. Run refuses a runner without live support before anything starts. |
 | Assign an agent | Pick claude, codex or antigravity on the card. AgentGraph rewrites only the `runner:` line of that task file. Antigravity stays preview-only for **Run**; delegate the task to an AGY team role instead. |
 | Hand a task to the team | Choose **Delegate to team**. The goal opens prefilled with the title and spec for review before **Plan**. The card then links to that delegation and shows its status. |
 

@@ -2,6 +2,19 @@
 
 **Recommendation** — Make the board a place to finish and hand off work. The graph already tells someone which tasks depend on each other. The biggest remaining question is whether the next agent will actually have the instructions, files and runner it needs. Prove this with the expense tracker before adding more providers, automated retries or merge automation.
 
+## Status since this review
+
+| Finding | State |
+| --- | --- |
+| 1. Instructions lost in planning | **Fixed.** Each generated file must round-trip with its spec and checklist intact, and the planner prompt asks for `###` or deeper headings. A refused plan writes nothing. There is no editable draft yet. |
+| 2. Readiness versus launch | **In part.** Run refuses a runner without live support before any run-start event, and each card has an agent picker. Executable, lock, branch and base checks are still open. |
+| 3. Verifiable handoffs | Open. |
+| 4. Review loop | **In part.** Each card shows one next action. A successful run shows its output and keeps **Run again** inside the result. Durable run records and the review panel are still open. |
+| 5. Stale plans | **Fixed** for edits made while the provider runs: the graph is reread before writing. Writers in different processes are not serialized. |
+| 6. First session | **In part.** One server serves the installed bundle for every listed project. **Create task** without Claude is still open. |
+| 7. Attachments | Open. |
+| 8. Startup, disconnects, stalls | **In part.** A taken port exits at once (tested). The board refetches after reconnecting, shows when it is offline and keeps the last good graph on errors. Runner timeouts and cancellation are still open. |
+
 ## What works
 
 Keep Markdown as the editable source of truth. The parser understands code blocks and checklist structure, the graph detects cycles without recursive traversal, and the CLI defaults to a preview. Worktree checks protect dirty checkouts, including ignored files on removal. Obsidian sync checks for edited views. These choices make local work inspectable and recoverable. Preserve them as the board gains editing controls.
