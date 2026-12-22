@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { openTeam } from "./team.js";
-import { type Action, type Provider } from "./teamApi.js";
+import { type Action, type Effort, type Mission, type Provider } from "./teamApi.js";
+import { createInterface } from "node:readline/promises";
 import { checkoutSnapshot } from "./worktrees.js";
 import { join } from "node:path";
 import { assembleContext } from "./context.js";
@@ -26,8 +27,9 @@ const usage = `AgentGraph • run from the project root
   agentgraph worktree create <id>
   agentgraph worktree remove <id>
   agentgraph serve [project-path ...] [--port N] [--app]
+  agentgraph do "<goal>" [--yes]   (plan, confirm, run workers, lead review)
   agentgraph team status [id]
-  agentgraph team role <name> <claude|codex|agy> "<instructions>"
+  agentgraph team role <name> <claude|codex|agy> "<instructions>" [--model M] [--effort low|medium|high]
   agentgraph team plan "<goal>"
   agentgraph team propose  (read JSON from stdin without a provider call)
   agentgraph team assign <id> <job-number> <role>
@@ -37,7 +39,7 @@ const usage = `AgentGraph • run from the project root
   agentgraph run <id> [--dry-run | --execute]
   agentgraph plan "<idea>" [--runner claude|codex|antigravity]
 
-Runs preview by default. Planning, run --execute and team plan/run/resume/review invoke provider CLIs.`;
+Runs preview by default. Planning, do, run --execute and team plan/run/resume/review invoke provider CLIs.`;
 
 async function main(argv: string[]) {
   const app = argv.includes("--app");
@@ -58,6 +60,7 @@ async function main(argv: string[]) {
     return;
   }
   const [command, arg, option] = args;
+  if (command === "do") return delegate(root, args.filter(a => a !== "--yes"), args.includes("--yes"));
   if (command === "team") {
     const team = openTeam(root);
     const state = team.read();
@@ -72,7 +75,14 @@ async function main(argv: string[]) {
       if (process.stdin.isTTY) throw Error("Pipe a JSON object with goal and jobs into team propose");
       const { goal, jobs } = JSON.parse(readFileSync(0, "utf8").replace(/^\uFEFF/, ""));
       action = { type: "propose", goal, jobs };
-    } else if (arg === "role" && args.length === 5) action = { type: "role", role: { name: option!, provider: args[3] as Provider, instructions: args[4]! } };
+    } else if (arg === "role" && args.length >= 5 && args.length % 2 === 1) {
+      const flags = new Map<string, string>();
+      for (let i = 5; i < args.length; i += 2) flags.set(args[i]!, args[i + 1]!);
+      if ([...flags.keys()].some(k => k !== "--model" && k !== "--effort")) throw Error("team role takes only --model and --effort");
+      action = { type: "role", role: { name: option!, provider: args[3] as Provider, instructions: args[4]!,
+        ...(flags.has("--model") ? { model: flags.get("--model") } : {}),
+        ...(flags.has("--effort") ? { effort: flags.get("--effort") as Effort } : {}) } };
+    }
     else if (arg === "plan" && args.length === 3) action = { type: "plan", goal: option! };
     else if (arg === "assign" && m && args.length === 5) action = { type: "assign", id: m.id, version: m.version, index: Number(args[3])-1, role: args[4]! };
     else if (arg === "resume" && m && args.length === 6) action = { type: "resume", id: m.id, version: Number(args[5]), index: Number(args[3])-1, role: args[4]! };
@@ -168,6 +178,40 @@ async function main(argv: string[]) {
     return;
   }
   throw new Error(`Invalid arguments.\n${usage}`);
+}
+
+/** `do`: the lead plans, the user confirms, workers run, then the lead reviews. Stops at the first failure. */
+async function delegate(root: string, args: string[], yes: boolean) {
+  const [, goal] = args;
+  if (args.length !== 2 || !goal?.trim()) throw new Error(`Invalid arguments.\n${usage}`);
+  const team = openTeam(root);
+  const effort = (role: Mission["lead"], pick?: string) => `${role.provider}, ${role.model ?? "default model"}, effort ${pick ?? role.effort ?? "default"}`;
+  console.error(`Planning with the lead (${effort(team.read().roles.find(r => r.name === "lead")!)})…`);
+  const plan = await team.act({ type: "plan", goal }) as Mission;
+  if (plan.status !== "proposed") throw new Error(plan.error ?? "Planning failed");
+  console.log(`Plan ${plan.id}`);
+  plan.jobs.forEach((j, i) => console.log(`\n${i + 1}. ${j.role.name} · ${effort(j.role, j.effort)}\n   Scope: ${j.scope}\n   ${j.task.replace(/\n/g, "\n   ")}`));
+  const later = `Launch later with: agentgraph team run ${plan.id} ${plan.version}`;
+  if (!yes) {
+    if (!process.stdin.isTTY) throw new Error(`Not launched: add --yes to run without a prompt. ${later}`);
+    const rl = createInterface({ input: process.stdin, output: process.stderr });
+    const answer = await rl.question(`\nLaunch ${plan.jobs.length} worker(s) in separate Git worktrees? This uses provider quota. [y/N] `);
+    rl.close();
+    if (!/^y(es)?$/i.test(answer.trim())) { console.log("Not launched. " + later); return; }
+  }
+  console.error(`Running ${plan.jobs.length} worker(s)…`);
+  const ran = await team.act({ type: "run", id: plan.id, version: plan.version }) as Mission;
+  for (const j of ran.jobs) console.log(`\n## ${j.role.name}: ${j.status} · ${j.path}\n${j.report ?? ""}`);
+  if (ran.jobs.some(j => j.status === "failed")) {
+    process.exitCode = 1;
+    console.error(`\nStopped before review. Inspect the failed worktree, then: agentgraph team resume ${ran.id} <job> <role> ${ran.version}, or agentgraph team review ${ran.id}`);
+    return;
+  }
+  console.error("Reviewing with the lead…");
+  const reviewed = await team.act({ type: "review", id: ran.id, version: ran.version }) as Mission;
+  console.log(`\n## Lead review\n${reviewed.review ?? reviewed.error ?? ""}`);
+  if (reviewed.status !== "reviewed") process.exitCode = 1;
+  console.error("\nLogged to .agentgraph/delegations.md. Nothing was committed: check each worktree before merging.");
 }
 
 main(process.argv.slice(2)).catch((error: unknown) => {

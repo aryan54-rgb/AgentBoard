@@ -1,9 +1,9 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, realpathSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { command, openTeam } from "../src/team.js";
 import { startServer } from "../src/server.js";
 import type { Runner } from "../src/runners/types.js";
@@ -151,4 +151,18 @@ test("a job runs with its role's model and the lead's effort pick",async t=>{
   assert.match(log,new RegExp("## \\d{4}-\\d\\d-\\d\\d — Ran: Demo \\(`"+m.id+"`\\)"));
   assert.match(log,/- engineer: codex, gpt-5\.1-codex, effort low — returned/);
   assert.match(log,/- engineer: codex, gpt-5\.1-codex, effort medium — returned/);
+});
+test("CLI: role flags are saved, do validates its input and stops when planning fails",t=>{
+  const {root}=fixture(t);
+  const cli=(args:string[],env=process.env)=>spawnSync(process.execPath,[join(import.meta.dirname,"..","src","cli.js"),...args],{cwd:root,encoding:"utf8",env});
+  assert.equal(cli(["team","role","engineer","codex","Edit","--model","gpt-5.1-codex","--effort","low"]).status,0);
+  assert.deepEqual(openTeam(root).read().roles.find(r=>r.name==="engineer"),{name:"engineer",provider:"codex",instructions:"Edit",model:"gpt-5.1-codex",effort:"low"});
+  assert.match(cli(["team","role","engineer","codex","Edit","--bogus","x"]).stderr,/only --model and --effort/);
+  assert.match(cli(["do"]).stderr,/Invalid arguments/);
+  // No provider CLI on PATH: the plan fails, nothing launches, and the exit code says so.
+  const gitDir=dirname(execFileSync(process.platform==="win32"?"where":"which",["git"],{encoding:"utf8"}).split(/\r?\n/)[0]!);
+  const failed=cli(["do","Add a feature","--yes"],{...process.env,PATH:gitDir,Path:gitDir});
+  assert.equal(failed.status,1);
+  assert.match(failed.stderr,/claude failed/);
+  assert.equal(openTeam(root).read().missions[0]?.status,"failed");
 });
