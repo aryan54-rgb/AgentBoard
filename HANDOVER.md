@@ -23,7 +23,7 @@ npm run agentgraph -- serve "D:\work\app" "D:\work\api" --port 4180 --app
 
 Open <http://127.0.0.1:4173>. `team serve` is an older name for `serve`. `--app` opens an Edge app window.
 
-**Desktop shortcut.** The shortcut named **AgentGraph** runs `%LOCALAPPDATA%\AgentGraph\AgentGraph.exe "<repo>"`. That exe is built from [scripts/AgentGraphLauncher.cs](scripts/AgentGraphLauncher.cs); the README has the compile command. It starts `serve` on 4173 without a window, or reuses a server already on that port. **After every rebuild, stop that server** (the README's *Desktop window* section has the command). Otherwise the shortcut keeps serving the old code.
+**Desktop shortcut.** The shortcut named **AgentGraph** runs `%LOCALAPPDATA%\AgentGraph\AgentGraph.exe "<repo>"`. That exe is built from [scripts/AgentGraphLauncher.cs](scripts/AgentGraphLauncher.cs); the README has the compile command. Each double-click rebuilds if the sources changed and replaces a server running an older build. It then opens an Edge app window with its own profile, and stops the server it started when that window closes. A run or delegation in progress keeps the server alive. The README's *Desktop window* section has the details and a manual stop command.
 
 ## Check your work
 
@@ -49,7 +49,7 @@ To work on the UI without the backend, run `$env:PORT=4191; node web/mock-server
 | [web/src/TaskNode.tsx](web/src/TaskNode.tsx) | A task card: agent picker, Run, Delegate, the linked delegation and the run result. |
 | [web/src/Teams.tsx](web/src/Teams.tsx) | The agent teams view: composer, roles and delegation detail. |
 | [web/src/styles.css](web/src/styles.css) · [web/src/teams.css](web/src/teams.css) | One dark theme. `teams.css` reuses the canvas tokens. |
-| [scripts/](scripts/) | The Windows launcher (C#), plus an older PowerShell launcher that does the same job. |
+| [scripts/](scripts/) | The Windows double-click launcher (C#). |
 | [docs/product-review.md](docs/product-review.md) | Known gaps. Its status table says which findings are fixed. |
 
 [README.md](README.md) documents the HTTP API, CLI and troubleshooting. [AGENTS.md](AGENTS.md) lists the provider-safety rules, and `tests/provider-safety.test.ts` enforces them.
@@ -77,6 +77,10 @@ To work on the UI without the backend, run `$env:PORT=4191; node web/mock-server
 - `a00c737` · `f29c50c` The mock server matches the real API.
 - `a4ed13b` · `441c563` Docs: review status, and the launcher with its windowless server.
 
+**Launcher (after the handover was first written)**
+- `8f088b9` The launcher rebuilds stale sources, replaces stale servers, opens its own app window and stops its server when the window closes.
+- `e868432` Removed the duplicate PowerShell launcher.
+
 ## How it was verified
 
 - Type checks, 55 tests and the web build after every commit.
@@ -89,6 +93,7 @@ To work on the UI without the backend, run `$env:PORT=4191; node web/mock-server
   - the length limit.
 - An independent review of the whole diff found six minor issues. All are fixed above.
 - The real shortcut was run once. It started the new server and served the current bundle with this repo's five tasks.
+- The new launcher was run against this repo. It rebuilt after a source change, replaced a server started before the build, and stopped its server when its window closed. A second double-click reused the open server.
 
 **Not tested:** Linux, the Obsidian plugin against the merged server, the launcher's error dialogs, and any live provider call (planning, runs or team jobs).
 
@@ -103,7 +108,6 @@ These follow the status table in [docs/product-review.md](docs/product-review.md
 5. **Runner timeouts and cancellation (finding 8).** A hung provider CLI hangs its run forever.
 6. **Attachment delivery (finding 7)** and a **cross-process plan lock (finding 5)**.
 7. **Antigravity on Run.** It is still preview-only. Delegating to the AGY team role is the workaround.
-8. **Remove one launcher.** `scripts/open-teams.ps1` duplicates the C# launcher. Nothing references it.
 
 **Not built on purpose.** An earlier suggestion asked for Dashboard, Shared Memory, Run History and Settings pages. They were left out because the canvas and teams views cover running work and provider switching. Run History depends on item 2.
 
@@ -124,5 +128,6 @@ These follow the status table in [docs/product-review.md](docs/product-review.md
 
 ## Machine state at handover
 
-- A windowless `node dist/src/cli.js serve --port 4173` is running. The Desktop shortcut started it, and it serves `main` at `441c563`.
+- No AgentGraph server is running. Open one with the Desktop shortcut.
+- The launcher's Edge profile lives in `%LOCALAPPDATA%\AgentGraph\edge`.
 - `%LOCALAPPDATA%\AgentGraph` holds backups of the replaced launcher (`AgentGraph-before-unified.exe`) and the removed Board shortcut (`AgentGraph Board-before-unified.lnk`).
