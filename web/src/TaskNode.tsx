@@ -25,6 +25,7 @@ const statusText: Record<string, string> = {
 export function TaskNode({ data, selected }: NodeProps<CardNode>) {
   const { task: t, dimmed, runError, mission, onRun, onRunner, onDelegate, onOpenMission } = data;
   const running = t.run?.state === "running";
+  const succeeded = t.run?.state === "succeeded";
   const error = runError ?? (t.run?.state === "failed" ? (t.run.error ?? "Run failed") : undefined);
   return (
     <div className={`card${selected ? " sel" : ""}${dimmed ? " dim" : ""}`} data-status={t.status}>
@@ -44,10 +45,17 @@ export function TaskNode({ data, selected }: NodeProps<CardNode>) {
         {t.track && <span>{t.track}</span>}
       </div>
       <div className="hint">
-        {t.ready ? "Ready to run" : t.status === "done" ? "Complete" : running ? "" : `Blocked${t.blockedReason ? `: ${t.blockedReason}` : ""}`}
+        {running || succeeded ? "" : t.ready ? "Ready to run" : t.status === "done" ? "Complete" : `Blocked${t.blockedReason ? `: ${t.blockedReason}` : ""}`}
       </div>
       {running && <div className="run running" role="status">Running</div>}
-      {t.run?.state === "succeeded" && <div className="run ok">Exited OK — review</div>}
+      {succeeded && (
+        <details className="run ok">
+          <summary>Exited OK — review</summary>
+          {t.run?.output && <pre>{t.run.output}</pre>}
+          {/* Rerun only after opening the result, so a finished run is never repeated by accident. */}
+          {t.ready && <button className="nodrag" onClick={() => onRun(t.id)} aria-label={`Run ${t.title} again`}>Run again</button>}
+        </details>
+      )}
       {error && (
         <details className="run fail">
           <summary>Failed — details</summary>
@@ -60,7 +68,7 @@ export function TaskNode({ data, selected }: NodeProps<CardNode>) {
         </button>
       )}
       <div className="actions">
-        {t.ready && !running && (
+        {t.ready && !running && !succeeded && (
           <button className="primary nodrag" onClick={() => onRun(t.id)} aria-label={`Run ${t.title}`}>
             Run
           </button>
