@@ -1,11 +1,16 @@
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import type { TaskView } from "../../src/api";
+import type { Mission } from "../../src/teamApi";
 
 export type CardData = {
   task: TaskView;
   dimmed: boolean;
   runError?: string;
+  mission?: Mission; // latest team delegation made from this task
   onRun: (id: string) => void;
+  onRunner: (id: string, runner: string) => void;
+  onDelegate: (task: TaskView) => void;
+  onOpenMission: (id: string) => void;
 } & Record<string, unknown>;
 export type CardNode = Node<CardData, "task">;
 
@@ -18,7 +23,7 @@ const statusText: Record<string, string> = {
 };
 
 export function TaskNode({ data, selected }: NodeProps<CardNode>) {
-  const { task: t, dimmed, runError, onRun } = data;
+  const { task: t, dimmed, runError, mission, onRun, onRunner, onDelegate, onOpenMission } = data;
   const running = t.run?.state === "running";
   const error = runError ?? (t.run?.state === "failed" ? (t.run.error ?? "Run failed") : undefined);
   return (
@@ -32,7 +37,10 @@ export function TaskNode({ data, selected }: NodeProps<CardNode>) {
       </div>
       <div className="meta">
         <span className="status">{statusText[t.status] ?? t.status}</span>
-        <span>{t.runner}</span>
+        <select className="nodrag" aria-label={`Agent for ${t.title}`} value={t.runner} disabled={running}
+          onChange={(e) => onRunner(t.id, e.target.value)}>
+          {["claude", "codex", "antigravity"].map((r) => <option key={r} value={r}>{r}</option>)}
+        </select>
         {t.track && <span>{t.track}</span>}
       </div>
       <div className="hint">
@@ -46,11 +54,23 @@ export function TaskNode({ data, selected }: NodeProps<CardNode>) {
           <pre>{error}</pre>
         </details>
       )}
-      {t.ready && !running && (
-        <button className="primary nodrag" onClick={() => onRun(t.id)} aria-label={`Run ${t.title}`}>
-          Run
+      {mission && (
+        <button className="team-link nodrag" onClick={() => onOpenMission(mission.id)}>
+          Team · {mission.status}{mission.jobs.length ? ` · ${mission.jobs.filter((j) => j.status === "returned").length}/${mission.jobs.length} jobs back` : ""}
         </button>
       )}
+      <div className="actions">
+        {t.ready && !running && (
+          <button className="primary nodrag" onClick={() => onRun(t.id)} aria-label={`Run ${t.title}`}>
+            Run
+          </button>
+        )}
+        {t.status !== "done" && !running && (
+          <button className="nodrag" onClick={() => onDelegate(t)} aria-label={`Delegate ${t.title} to the agent team`}>
+            Delegate to team
+          </button>
+        )}
+      </div>
       <Handle type="source" position={Position.Right} isConnectable={false} />
     </div>
   );

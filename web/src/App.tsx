@@ -4,14 +4,22 @@ import {
   type Edge, type OnNodesChange,
 } from "@xyflow/react";
 import type { GraphResponse, TaskView } from "../../src/api";
+import type { Mission } from "../../src/teamApi";
 import { layout, visibleFor } from "./layout";
 import { TaskNode, type CardNode } from "./TaskNode";
 import { NewTaskDialog } from "./NewTaskDialog";
+import { basename, Teams, type Draft, type TeamData } from "./Teams";
 
 const nodeTypes = { task: TaskNode };
 type Pos = { x: number; y: number };
+type View = "canvas" | "team";
 
-function Board() {
+function Board({ project, missions, onDelegate, onOpenMission }: {
+  project: number;
+  missions: Mission[];
+  onDelegate: (task: TaskView) => void;
+  onOpenMission: (id: string) => void;
+}) {
   const [graph, setGraph] = useState<GraphResponse>({ tasks: [] });
   const [loadError, setLoadError] = useState("");
   const [track, setTrack] = useState<string | null>(null);
@@ -21,16 +29,17 @@ function Board() {
   const [dialog, setDialog] = useState(false);
   const plusRef = useRef<HTMLButtonElement>(null);
   const { fitView } = useReactFlow();
+  const q = "?project=" + project;
 
   const refetch = useCallback(async () => {
     try {
-      const res = await fetch("/api/graph");
+      const res = await fetch("/api/graph" + q);
       setGraph(await res.json());
       setLoadError("");
     } catch (e) {
       setLoadError(`Cannot reach the server: ${e instanceof Error ? e.message : e}`);
     }
-  }, []);
+  }, [q]);
 
   useEffect(() => {
     void refetch();
@@ -42,14 +51,15 @@ function Board() {
   const tracks = useMemo(() => [...new Set(graph.tasks.map((t) => t.track).filter((x): x is string => !!x))], [graph.tasks]);
   useEffect(() => { if (track && !tracks.includes(track)) setTrack(null); }, [track, tracks]);
 
-  async function run(id: string) {
+  // POSTs to a task route; a refusal is shown on its card.
+  async function post(id: string, action: "run" | "runner", body: object) {
     setRunErrors(({ [id]: _, ...rest }) => rest);
-    const res = await fetch(`/api/tasks/${encodeURIComponent(id)}/run`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).catch((e) => e as Error);
+    const res = await fetch(`/api/tasks/${encodeURIComponent(id)}/${action}${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch((e) => e as Error);
     if (res instanceof Error) return setRunErrors((r) => ({ ...r, [id]: res.message }));
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
-      setRunErrors((r) => ({ ...r, [id]: j.error ?? `Run refused (${res.status})` }));
-    }
+      setRunErrors((r) => ({ ...r, [id]: j.error ?? `Refused (${res.status})` }));
+    } else if (action === "runner") void refetch(); // the file watcher may be off
   }
 
   const home = useMemo(() => layout(graph.tasks), [graph.tasks]);
@@ -61,7 +71,13 @@ function Board() {
     type: "task",
     position: dragged[t.id] ?? home.get(t.id)!,
     selected: t.id === selected,
-    data: { task: t, dimmed: vis.get(t.id) === true, runError: runErrors[t.id], onRun: (id: string) => void run(id) },
+    data: {
+      task: t, dimmed: vis.get(t.id) === true, runError: runErrors[t.id],
+      mission: missions.find((m) => m.task === t.id), // newest first
+      onRun: (id: string) => void post(id, "run", {}),
+      onRunner: (id: string, runner: string) => void post(id, "runner", { runner }),
+      onDelegate, onOpenMission,
+    },
   }));
   const ids = new Set(shown.map((t) => t.id));
   const edges: Edge[] = shown.flatMap((t) =>
@@ -114,13 +130,87 @@ function Board() {
         <Controls showInteractive={false} showFitView={false} />
       </ReactFlow>
       <button ref={plusRef} className="plus primary" aria-label="New task" onClick={() => setDialog(true)}>+</button>
-      {dialog && <NewTaskDialog onClose={closeDialog} onPlanned={() => void refetch()} />}
+      {dialog && <NewTaskDialog project={project} onClose={closeDialog} onPlanned={() => void refetch()} />}
     </div>
   );
 }
 
-export const App = () => (
-  <ReactFlowProvider>
-    <Board />
-  </ReactFlowProvider>
-);
+/** The one AgentGraph window: projects and views on the left, the task canvas or agent teams on the right. */
+export function App() {
+  const [project, setProject] = useState(0);
+  const [view, setView] = useState<View>(location.pathname === "/team" ? "team" : "canvas");
+  const [team, setTeam] = useState<TeamData>();
+  const [connected, setConnected] = useState(true);
+  const [mission, setMission] = useState(""); // "" shows the delegation composer
+  const [draft, setDraft] = useState<Draft>({ goal: "" });
+  const latest = useRef(0);
+
+  const refresh = useCallback(async (full = false) => {
+    const seq = ++latest.current;
+    try {
+      const res = await fetch("/api/team?project=" + project + (full ? "&snapshot" : ""));
+      const data = await res.json();
+      if (seq !== latest.current) return;
+      if (!res.ok) throw Error(data.error);
+      setConnected(true);
+      setTeam((prev) => ({ ...data, snapshot: data.snapshot ?? prev?.snapshot }));
+    } catch { if (seq === latest.current) setConnected(false); }
+  }, [project]);
+
+  useEffect(() => {
+    void refresh(true);
+    const timer = setInterval(() => void refresh(), 3000);
+    return () => { clearInterval(timer); latest.current++; };
+  }, [refresh]);
+
+  useEffect(() => { history.replaceState(null, "", view === "team" ? "/team" : "/"); }, [view]);
+
+  function switchTo(i: number) {
+    if (project === i) return;
+    latest.current++;
+    setTeam(undefined); setMission(""); setDraft({ goal: "" }); setProject(i);
+  }
+  const openMission = (id: string) => { setMission(id); setView("team"); };
+  const delegate = (t: TaskView) => {
+    setDraft({ goal: `${t.title}\n\n${t.spec ?? ""}`.trim(), task: t.id });
+    openMission("");
+  };
+  const projects = team?.projects ?? [];
+  const missions = team?.missions ?? [];
+
+  return (
+    <div className="shell">
+      <aside>
+        <div className="brand">
+          <svg width="26" height="26" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden><path d="M6 23 15 6l9 17H6l9-7" />{[[6, 23], [15, 6], [24, 23], [15, 16]].map(([x, y]) => <circle key={x + "-" + y} cx={x} cy={y} r={3} fill="currentColor" />)}</svg>
+          AgentGraph
+        </div>
+        <nav aria-label="Views">
+          <button className={view === "canvas" ? "chosen" : ""} aria-current={view === "canvas" ? "page" : undefined} onClick={() => setView("canvas")}>Task canvas</button>
+          <button className={view === "team" ? "chosen" : ""} aria-current={view === "team" ? "page" : undefined} onClick={() => setView("team")}>Agent teams</button>
+        </nav>
+        <h3>Projects</h3>
+        {projects.map((p, i) => <button key={p} className={i === project ? "chosen" : ""} title={p} onClick={() => switchTo(i)}>{basename(p)}</button>)}
+        <h3>Delegations</h3>
+        <button className={view === "team" && !mission ? "chosen" : ""} onClick={() => openMission("")}>＋ New delegation</button>
+        {missions.map((x) => (
+          <button key={x.id} className={view === "team" && x.id === mission ? "chosen" : ""} onClick={() => openMission(x.id)}>
+            {x.goal.slice(0, 65)}<small>{x.status}{x.task && " · " + x.task} · {new Date(x.created).toLocaleDateString()}</small>
+          </button>
+        ))}
+      </aside>
+      <main>
+        {/* Both views stay mounted so canvas positions and in-flight team actions survive switching. */}
+        <section className="canvas-view" inert={view !== "canvas"}>
+          <ReactFlowProvider key={project}>
+            <Board project={project} missions={missions} onDelegate={delegate} onOpenMission={openMission} />
+          </ReactFlowProvider>
+        </section>
+        <section className="team-view" hidden={view !== "team"}>
+          <Teams key={project} data={team} connected={connected} path={projects[project] ?? ""} refresh={refresh}
+            mission={mission} select={setMission} draft={draft} setDraft={setDraft} />
+        </section>
+      </main>
+    </div>
+  );
+}

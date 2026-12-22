@@ -16,7 +16,7 @@ function readImage(file: File): Promise<Img> {
   });
 }
 
-export function NewTaskDialog({ onClose, onPlanned }: { onClose: () => void; onPlanned: () => void }) {
+export function NewTaskDialog({ project, onClose, onPlanned }: { project: number; onClose: () => void; onPlanned: () => void }) {
   const [idea, setIdea] = useState("");
   const [runner, setRunner] = useState("");
   const [images, setImages] = useState<Img[]>([]);
@@ -38,7 +38,7 @@ export function NewTaskDialog({ onClose, onPlanned }: { onClose: () => void; onP
         ...(runner ? { runner: runner as PlanRequest["runner"] } : {}),
         ...(images.length ? { images: images.map(({ name, dataBase64 }) => ({ name, dataBase64 })) } : {}),
       };
-      const res = await fetch("/api/plan", {
+      const res = await fetch("/api/plan?project=" + project, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),

@@ -1,97 +1,66 @@
 import { useEffect, useRef, useState } from "react";
-import type { Action, Mission, Provider, Role, TeamState } from "../../src/teamApi";
-import type { Snapshot } from "../../src/teamApi";
+import type { Action, Mission, Provider, Role, Snapshot, TeamState } from "../../src/teamApi";
 import "./teams.css";
 
-type Data = TeamState & { projects: string[]; snapshot?: Snapshot };
+export type TeamData = TeamState & { projects: string[]; snapshot?: Snapshot; error?: string };
+export type Draft = { goal: string; task?: string }; // task: the canvas node being delegated
 const names = { claude: "Claude", codex: "Codex", agy: "AGY" };
-const basename = (path: string) => path.split(/[\\/]/).pop();
+export const basename = (path: string) => path.split(/[\\/]/).pop();
 function Mark({ provider }: { provider: Provider }) {
   return <span className={"mark " + provider} aria-hidden>{provider === "claude" ? "✳" : provider === "agy" ? "△" : "›_"}</span>;
 }
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch("/api/team" + url, init);
+async function request<T>(init: RequestInit): Promise<T> {
+  const res = await fetch("/api/team", init);
   const data = await res.json();
   if (!res.ok) throw Error(data.error || "Cannot load workspace");
   return data;
 }
 
-export function Teams() {
-  const [project, setProject] = useState(0);
-  const [data, setData] = useState<Data>();
-  const [selected, select] = useState("");
+export function Teams({ data, connected, path, refresh, mission, select, draft, setDraft }: {
+  data?: TeamData; connected: boolean; path: string; refresh: (full?: boolean) => Promise<void>;
+  mission: string; select: (id: string) => void; draft: Draft; setDraft: (d: Draft) => void;
+}) {
   const [edit, setEdit] = useState<Role>();
-  const [goal, setGoal] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
-  const [connected, setConnected] = useState(true);
-  const epoch = useRef(0);
-  const latest = useRef(0);
-  async function refresh(full = false) {
-    const seq = ++latest.current;
-    try {
-      const result = await request<Data>("?project=" + project + (full ? "&snapshot" : ""));
-      if (seq !== latest.current) return;
-      setConnected(true);
-      setData(prev => ({ ...result, snapshot: result.snapshot ?? prev?.snapshot }));
-    } catch { if (seq === latest.current) setConnected(false); }
-  }
-  useEffect(() => {
-    void refresh(true);
-    const timer = setInterval(() => void refresh(), 3000);
-    return () => { clearInterval(timer); latest.current++; };
-  }, [project]);
-  function switchTo(i: number) {
-    if (project === i) return;
-    epoch.current++; latest.current++;
-    setData(undefined); setGoal(""); setBusy(""); setEdit(undefined); select(""); setError(""); setProject(i);
-  }
-  const path = data?.projects[project] ?? "";
+  const alive = useRef(true); // false once the project changes and this view is replaced
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => setError(""), [mission]);
   async function act(action: Action) {
     if (busy) return;
-    const current = epoch.current;
     setBusy(action.type); setError("");
     try {
-      const result = await request<Mission | Role>("", { method: "POST", headers: { "Content-Type": "application/json" },
+      const result = await request<Mission | Role>({ method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ project: path, action }) });
-      if (current !== epoch.current) return;
+      if (!alive.current) return;
       if (action.type === "plan" && "jobs" in result) {
         select(result.id);
-        if (!result.error) setGoal("");
+        if (!result.error) setDraft({ goal: "" });
       }
       if (action.type === "role") setEdit(undefined);
-    } catch (e) { if (current === epoch.current) setError(String(e)); }
+    } catch (e) { if (alive.current) setError(String(e)); }
     finally {
-      if (current === epoch.current) { setBusy(""); void refresh(true); }
+      if (alive.current) { setBusy(""); void refresh(true); }
     }
   }
-  if (!data) return <div className="teams loading">{connected ? "Opening projects…" : "Connection lost. Open the URL from team serve."}</div>;
-  const m = data.missions.find(x => x.id === selected);
-  const lead = data.roles.find(r => r.name === "lead")!;
+  if (!data) return <div className="teams loading">{connected ? "Opening project…" : "Connection lost. Check that the AgentGraph server is still running."}</div>;
+  const m = data.missions.find(x => x.id === mission);
+  const lead = data.roles.find(r => r.name === "lead");
   const snap = data.snapshot;
   const disabled = !!busy || !connected;
   return <div className="teams">
-    <aside>
-      <div className="brand"><svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M6 23 15 6l9 17H6l9-7"/>{[[6,23],[15,6],[24,23],[15,16]].map(([x,y]) => <circle key={x+"-"+y} cx={x} cy={y} r={3} fill="currentColor"/>)}</svg>AgentGraph</div>
-      <h3>Projects</h3>
-      {data.projects.map((p,i) => <button key={p} className={i===project?"chosen":""} title={p} onClick={()=>switchTo(i)}>{basename(p)}</button>)}
-      <h3>Delegations</h3>
-      <button className={!selected?"chosen":""} onClick={()=>{select(""); setError("");}}>＋ New delegation</button>
-      {data.missions.map(x => <button key={x.id} className={x.id===selected?"chosen":""} onClick={()=>{select(x.id);setError("");}}>
-        {x.goal.slice(0,65)}<small>{x.status} · {new Date(x.created).toLocaleDateString()}</small></button>)}
-    </aside>
-    <main>
       <div className="crumb"><span title={path}>{basename(path)}</span><span>{snap?.branch ?? "Checkout"} · {snap?.head?.slice(0,7)}</span>
         <button onClick={()=>void refresh(true)}>Refresh</button></div>
       {!connected && <p role="alert">Connection lost. Reconnecting…</p>}
-      {error && <p role="alert">{error}</p>}
-      {!m ? <>
+      {(error || data.error) && <p role="alert">{error || data.error}</p>}
+      {!lead ? null : !m ? <>
         <h1>Delegate work</h1>
         <p>Give {names[lead.provider]} a goal. Review the proposed assignments before any worker starts.</p>
         <div className="composer">
-          <textarea aria-label="Project goal" placeholder="What should the team build or investigate?" maxLength={12000} value={goal} onChange={e=>setGoal(e.target.value)} disabled={busy==="plan"}/>
+          {draft.task && <small>From canvas task <code>{draft.task}</code> <button onClick={()=>setDraft({goal:draft.goal})}>Unlink</button></small>}
+          <textarea aria-label="Project goal" placeholder="What should the team build or investigate?" maxLength={12000} value={draft.goal} onChange={e=>setDraft({...draft,goal:e.target.value})} disabled={busy==="plan"}/>
           <div className="line"><span><Mark provider={lead.provider}/>{names[lead.provider]} · Lead</span>
-          <button className="go" disabled={disabled || !goal.trim()} onClick={()=>void act({type:"plan",goal})}>{busy==="plan"?"Planning…":"Plan with "+names[lead.provider]}</button></div>
+          <button className="go" disabled={disabled || !draft.goal.trim()} onClick={()=>void act({type:"plan",goal:draft.goal,...(draft.task?{task:draft.task}:{})})}>{busy==="plan"?"Planning…":"Plan with "+names[lead.provider]}</button></div>
         </div>
         <small>Planning uses provider quota and may share project context. Workers start from committed files only.</small>
         {snap && <details><summary>{snap.total ? snap.total+" local changes excluded from worker checkouts" : "Clean checkout"} · Recent commits</summary>
@@ -103,7 +72,7 @@ export function Teams() {
         <button className="add" onClick={()=>setEdit({name:"",provider:"codex",instructions:""})}>＋ Add role</button>
       </> : <>
         <h1>{m.goal}</h1>
-        <p>{m.status} · {m.id} · Base {m.base.slice(0,8)}{m.external && " · Submitted from terminal"}</p>
+        <p>{m.status} · {m.id} · Base {m.base.slice(0,8)}{m.task && " · Canvas task " + m.task}{m.external && " · Submitted from terminal"}</p>
         <details><summary><Mark provider={m.lead.provider}/>{names[m.lead.provider]} · Lead</summary><p>{m.lead.instructions}</p></details>
         {m.error && <p role="alert">{m.error}</p>}
         {m.jobs.map((job,i)=><section key={job.id}>
@@ -129,7 +98,6 @@ export function Teams() {
         {m.review && <><h2>Lead review</h2><pre>{m.review}</pre></>}
       </>}
       {edit && <RoleEditor initial={edit} close={()=>setEdit(undefined)} busy={disabled} error={error} save={role=>void act({type:"role",role})} roles={data.roles}/>}
-    </main>
   </div>;
 }
 
