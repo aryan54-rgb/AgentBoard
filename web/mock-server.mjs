@@ -1,4 +1,4 @@
-// Dev-only stand-in for the real backend: node web/mock-server.mjs (port 4173, serves web/dist too).
+// Dev-only stand-in for the real backend: node web/mock-server.mjs (port 4173 or $PORT, serves web/dist too).
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -19,7 +19,9 @@ let failNext = false;
 
 http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
-  if (url.pathname === "/api/graph") return json(res, 200, { tasks });
+  if (url.pathname === "/api/graph") return json(res, 200, { tasks: tasks.map((t) => ({ spec: `Spec for ${t.title}.`, ...t })) });
+  if (url.pathname === "/api/team") return json(res, 200, { projects: ["mock"], missions: [], roles: [
+    { name: "lead", provider: "claude", instructions: "Plan and review." }, { name: "engineer", provider: "codex", instructions: "Implement." }] });
   if (url.pathname === "/api/events") {
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
     res.write(": hi\n\n"); clients.add(res); return void req.on("close", () => clients.delete(res));
@@ -37,8 +39,9 @@ http.createServer(async (req, res) => {
   if (req.method === "POST" && m) {
     const t = tasks.find((x) => x.id === m[1]);
     if (!t?.ready) return json(res, 409, { error: "task is not ready" });
-    t.ready = false; t.run = { state: "running" }; ping({ type: "run-start", id: t.id });
-    setTimeout(() => { t.run = { state: "succeeded" }; ping({ type: "run-exit", id: t.id, state: "succeeded" }); }, 3000);
+    if (t.run?.state === "running") return json(res, 409, { error: `Task ${t.id} is already running` });
+    t.run = { state: "running" }; ping({ type: "run-start", id: t.id }); // like the real API, readiness follows status only
+    setTimeout(() => { t.run = { state: "succeeded", output: "Changed 2 files. Tests pass." }; ping({ type: "run-exit", id: t.id, state: "succeeded" }); }, 3000);
     res.writeHead(202); return res.end();
   }
   const f = path.join("web/dist", url.pathname === "/" ? "index.html" : url.pathname);
@@ -48,4 +51,4 @@ http.createServer(async (req, res) => {
     return res.end(fs.readFileSync(f));
   }
   res.writeHead(404); res.end();
-}).listen(4173, "127.0.0.1", () => console.log("mock on 4173"));
+}).listen(Number(process.env.PORT ?? 4173), "127.0.0.1", () => console.log("mock on " + (process.env.PORT ?? 4173)));
