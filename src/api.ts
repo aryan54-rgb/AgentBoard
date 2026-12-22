@@ -8,6 +8,7 @@ export interface TaskView {
   title: string;
   status: TaskStatus;
   runner: RunnerName;
+  spec: string;
   track?: string;
   parent_ids: string[];
   progress: { completed: number; total: number };

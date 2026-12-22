@@ -1,5 +1,5 @@
 const statuses = ["planned", "queued", "in_progress", "review", "done"] as const;
-const runners = ["claude", "codex", "antigravity"] as const;
+export const runners = ["claude", "codex", "antigravity"] as const;
 const priorities = ["low", "medium", "high"] as const;
 
 export type TaskStatus = (typeof statuses)[number];

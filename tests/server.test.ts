@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -138,4 +138,37 @@ test("a graph event arrives after a task file changes", async t => {
   await call("GET", "/api/graph");
   task(root, "d", "planned", "claude");
   await ev.until(s => s.some(e => e.type === "graph"));
+});
+
+test("one server holds the canvas and team of every project", async t => {
+  const { root, call } = await setup(t);
+  const other = join(root, "..", "other");
+  mkdirSync(join(other, ".agentgraph", "tasks"), { recursive: true });
+  task(other, "z", "planned", "codex");
+  const server = await startServer(root, { port: 0, projects: [root, other] });
+  t.after(() => server.close());
+  const get = async (path: string) => (await fetch(`http://127.0.0.1:${server.port}${path}`)).json();
+  assert.deepEqual((await get("/api/graph")).tasks.map((x: { id: string }) => x.id), ["a", "b", "c"]);
+  assert.deepEqual((await get("/api/graph?project=1")).tasks.map((x: { id: string }) => x.id), ["z"]);
+  assert.equal((await get("/api/graph?project=1")).tasks[0].spec, "Work on z");
+  assert.equal((await fetch(`http://127.0.0.1:${server.port}/api/graph?project=2`)).status, 404);
+  const team = await get("/api/team?project=0");
+  assert.deepEqual(team.projects, [root, other]);
+  assert.equal(team.roles[0].name, "lead");
+  const outside = await get("/api/team?project=1"); // not a Git repository: canvas still works
+  assert.deepEqual([outside.roles, outside.missions], [[], []]);
+  assert.match(outside.error, /git/i);
+  assert.equal((await call("GET", "/api/team")).status, 200); // the first setup server serves teams too
+});
+
+test("assigning an agent rewrites only the runner line", async t => {
+  const { root, call } = await setup(t);
+  const file = join(root, ".agentgraph", "tasks", "a.md");
+  const before = readFileSync(file, "utf8");
+  assert.equal((await call("POST", "/api/tasks/a/runner", { runner: "codex" })).status, 200);
+  assert.equal(readFileSync(file, "utf8"), before.replace("runner: claude", "runner: codex"));
+  assert.equal((await call("POST", "/api/tasks/a/runner", { runner: "gpt" })).status, 400);
+  assert.equal((await call("POST", "/api/tasks/nope/runner", { runner: "codex" })).status, 404);
+  assert.equal((await call("POST", "/api/tasks/a/runner?project=9", { runner: "codex" })).status, 404);
+  assert.deepEqual(readdirSync(join(root, ".agentgraph", "tasks")).sort(), ["a.md", "b.md", "c.md"]);
 });

@@ -25,8 +25,7 @@ const usage = `AgentGraph • run from the project root
   agentgraph worktree list
   agentgraph worktree create <id>
   agentgraph worktree remove <id>
-  agentgraph serve [--port N] [--app]
-  agentgraph team serve [project-path ...] [--port N] [--app]
+  agentgraph serve [project-path ...] [--port N] [--app]
   agentgraph team status [id]
   agentgraph team role <name> <claude|codex|agy> "<instructions>"
   agentgraph team plan "<goal>"
@@ -43,22 +42,23 @@ Runs preview by default. Planning, run --execute and team plan/run/resume/review
 async function main(argv: string[]) {
   const app = argv.includes("--app");
   const args = argv.filter(a => a !== "--app");
-  if (app && !(args[0] === "serve" || (args[0] === "team" && args[1] === "serve"))) {
-    throw new Error(`--app only works with serve and team serve.\n${usage}`);
-  }
+  // `team serve` is the old name of the one combined server.
+  const serveArgs = args[0] === "serve" ? args.slice(1) : args[0] === "team" && args[1] === "serve" ? args.slice(2) : undefined;
+  if (app && !serveArgs) throw new Error(`--app only works with serve.\n${usage}`);
   const root = process.cwd();
+  if (serveArgs) {
+    const at = serveArgs.indexOf("--port");
+    const port = at < 0 ? "4173" : serveArgs.splice(at, 2)[1];
+    if (!/^\d+$/.test(port ?? "") || serveArgs.some(a => a.startsWith("-"))) throw new Error(`Invalid arguments.\n${usage}`);
+    const projects = [...new Set((serveArgs.length ? serveArgs : [root]).map(p => realpathSync.native(p)))];
+    const server = await startServer(projects[0]!, { projects, port: Number(port) });
+    const url = "http://127.0.0.1:" + server.port;
+    console.log("AgentGraph on " + url);
+    if (app) openAppWindow(url);
+    return;
+  }
   const [command, arg, option] = args;
   if (command === "team") {
-    if (arg === "serve") {
-      const paths = args.slice(2);
-      const port = paths.at(-2) === "--port" ? Number(paths.splice(-2)[1]) : 4174;
-      const projects = [...new Set((paths.length ? paths : [root]).map(p => realpathSync.native(p)))];
-      const server = await startServer(root, { projects, port });
-      const url = "http://127.0.0.1:" + server.port + "/team";
-      console.log("AgentGraph Teams on " + url);
-      if (app) openAppWindow(url);
-      return;
-    }
     const team = openTeam(root);
     const state = team.read();
     const m = state.missions.find(item => item.id === option);
@@ -165,13 +165,6 @@ async function main(argv: string[]) {
     }
     const ids = await planTasks(root, arg, { runner: runner as RunnerName | undefined });
     console.log(`Created ${ids.length} tasks: ${ids.join(", ")}`);
-    return;
-  }
-  if (command === "serve" && (args.length === 1 || (args.length === 3 && arg === "--port" && /^\d+$/.test(option!)))) {
-    const { port } = await startServer(root, args.length === 3 ? { port: Number(option) } : {});
-    const url = "http://127.0.0.1:" + port;
-    console.log("AgentGraph on " + url);
-    if (app) openAppWindow(url);
     return;
   }
   throw new Error(`Invalid arguments.\n${usage}`);

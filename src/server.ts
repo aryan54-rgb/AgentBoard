@@ -1,12 +1,13 @@
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, statSync, unlinkSync, watch, writeFileSync, type FSWatcher } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, statSync, unlinkSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { basename, extname, join, resolve, sep } from "node:path";
 import type { GraphResponse, PlanRequest, PlanResponse, RunState, ServerEvent, TaskView } from "./api.js";
 import { getTask, loadGraph } from "./dag.js";
 import { blockedReason, dispatch, type Registry } from "./dispatcher.js";
 import { planTasks } from "./planner.js";
-import { isId } from "./schema.js";
+import { parseTask } from "./parser.js";
+import { isId, runners, type RunnerName } from "./schema.js";
 import { openTeam } from "./team.js";
 import { type Action } from "./teamApi.js";
 import { checkoutSnapshot } from "./worktrees.js";
@@ -77,21 +78,30 @@ function saveImages(root: string, images: unknown): { files: string[]; spec: str
   return { files, spec: links.join("\n") };
 }
 
+type Project = { root: string; runs: Map<string, Run>; team?: ReturnType<typeof openTeam> };
+
+/** One local server for the task canvas and agent teams of every project given (default: root). */
 export async function startServer(
   root: string,
   opts: { port?: number; registry?: Registry; planner?: typeof planTasks; projects?: string[] } = {},
 ): Promise<{ port: number; close(): Promise<void> }> {
   const planner = opts.planner ?? planTasks;
-  const runs = new Map<string, Run>();
+  const projects: Project[] = (opts.projects ?? [root]).map(path => ({ root: path, runs: new Map() }));
   const clients = new Set<ServerResponse>();
-  const teams = opts.projects?.map(path => openTeam(path));
-  const dist = resolve(teams ? join(import.meta.dirname, "../..") : root, "web", "dist");
+  const dist = resolve(import.meta.dirname, "../..", "web", "dist");
+  // Opened on first use so a folder without Git still gets its canvas.
+  const teamOf = (p: Project) => p.team ??= openTeam(p.root);
+  function projectAt(url: URL) {
+    const p = projects[Number(url.searchParams.get("project") ?? 0)];
+    if (!p) throw new HttpError(404, "Unknown project");
+    return p;
+  }
 
   const emit = (event: ServerEvent) => {
     for (const res of clients) res.write(`data: ${JSON.stringify(event)}\n\n`);
   };
 
-  function graph(): GraphResponse {
+  function graph({ root, runs }: Project): GraphResponse {
     try {
       const all = loadGraph(root);
       return {
@@ -99,7 +109,7 @@ export async function startServer(
           const reason = blockedReason(all, t);
           const run = runs.get(t.id);
           return {
-            id: t.id, title: t.title, status: t.status, runner: t.runner,
+            id: t.id, title: t.title, status: t.status, runner: t.runner, spec: t.spec,
             ...(t.track === undefined ? {} : { track: t.track }),
             parent_ids: t.parent_ids, progress: t.progress, ready: !reason,
             ...(reason ? { blockedReason: reason } : {}),
@@ -112,7 +122,7 @@ export async function startServer(
     }
   }
 
-  function startRun(id: string) {
+  function startRun({ root, runs }: Project, id: string) {
     const tasks = loadGraph(root);
     const task = tasks.find(t => t.id === id);
     if (!task) throw new HttpError(404, `Unknown task: ${id}`);
@@ -135,8 +145,25 @@ export async function startServer(
     );
   }
 
+  /** Assigns a task's agent by rewriting the runner line of its Markdown frontmatter. */
+  async function setRunner({ root, runs }: Project, id: string, req: IncomingMessage) {
+    const { runner } = ((await readBody(req)) ?? {}) as { runner?: unknown };
+    if (!runners.includes(runner as RunnerName)) throw new HttpError(400, `runner must be one of ${runners.join(", ")}`);
+    if (runs.get(id)?.state === "running") throw new HttpError(409, `Task ${id} is running`);
+    const names = new Map<string, string>();
+    loadGraph(root, names);
+    const name = names.get(id);
+    if (!name) throw new HttpError(404, `Unknown task: ${id}`);
+    const file = join(root, ".agentgraph", "tasks", name);
+    const next = readFileSync(file, "utf8").replace(/^runner:[^\r\n]*/m, "runner: " + runner);
+    if (parseTask(next).runner !== runner) throw new HttpError(409, `Edit the runner in ${name} by hand`);
+    const tmp = file + "." + randomBytes(6).toString("hex") + ".tmp"; // not *.md, so the graph never reads it
+    writeFileSync(tmp, next, { flag: "wx" });
+    try { renameSync(tmp, file); } catch (error) { unlinkSync(tmp); throw error; }
+  }
+
   let planning = false; // one planner call at a time: they race on ids and cost quota
-  async function plan(req: IncomingMessage): Promise<PlanResponse> {
+  async function plan({ root }: Project, req: IncomingMessage): Promise<PlanResponse> {
     const body = (await readBody(req)) as Partial<PlanRequest> | null;
     if (!body || typeof body.idea !== "string" || !body.idea.trim()) throw new HttpError(400, "idea is required");
     if (planning) throw new HttpError(409, "A plan is already running");
@@ -175,25 +202,25 @@ export async function startServer(
       }
       const url = new URL(req.url ?? "/", "http://localhost");
       const { pathname } = url;
-      if (teams && pathname.startsWith("/api/")) {
-        if (pathname !== "/api/team") throw new HttpError(404, "Unknown team endpoint");
+      if (pathname === "/api/team") {
         if (origin && origin !== "http://" + req.headers.host) throw new HttpError(403, "Use the local dashboard");
         if (req.method === "GET") {
-          const selected = Number(url.searchParams.get("project"));
-          const team = teams[selected];
-          if (!team) throw new HttpError(404, "Unknown project");
-          return json(res, 200, { projects: teams.map(t => t.root), ...team.read(),
-            ...(url.searchParams.has("snapshot") ? { snapshot: checkoutSnapshot(team.root) } : {}) });
+          const p = projectAt(url);
+          let state;
+          try {
+            state = { ...teamOf(p).read(), ...(url.searchParams.has("snapshot") ? { snapshot: checkoutSnapshot(p.root) } : {}) };
+          } catch (e) { state = { roles: [], missions: [], error: e instanceof Error ? e.message : String(e) }; }
+          return json(res, 200, { projects: projects.map(x => x.root), ...state });
         }
         if (req.method !== "POST") throw new HttpError(405, "Method not allowed");
         const body = await readBody(req) as { project: string; action: Action };
-        const team = teams.find(t => t.root === body?.project);
-        if (!team || !body?.action) throw new HttpError(400, "Invalid project or action");
-        try { return json(res, 200, await team.act(body.action)); }
+        const p = projects.find(x => x.root === body?.project);
+        if (!p || !body?.action) throw new HttpError(400, "Invalid project or action");
+        try { return json(res, 200, await teamOf(p).act(body.action)); }
         catch (e) { throw new HttpError(400, e instanceof Error ? e.message : String(e)); }
       }
-      const runMatch = /^\/api\/tasks\/([^/]+)\/run$/.exec(pathname);
-      if (req.method === "GET" && pathname === "/api/graph") return json(res, 200, graph());
+      const taskMatch = /^\/api\/tasks\/([^/]+)\/(run|runner)$/.exec(pathname);
+      if (req.method === "GET" && pathname === "/api/graph") return json(res, 200, graph(projectAt(url)));
       if (req.method === "GET" && pathname === "/api/events") {
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
         res.write(": connected\n\n");
@@ -201,13 +228,18 @@ export async function startServer(
         req.on("close", () => clients.delete(res));
         return;
       }
-      if (req.method === "POST" && pathname === "/api/plan") return json(res, 200, await plan(req));
-      if (req.method === "POST" && runMatch) {
+      if (req.method === "POST" && pathname === "/api/plan") return json(res, 200, await plan(projectAt(url), req));
+      if (req.method === "POST" && taskMatch) {
         let id: string;
-        try { id = decodeURIComponent(runMatch[1]!); } catch { throw new HttpError(400, "Bad id"); }
+        try { id = decodeURIComponent(taskMatch[1]!); } catch { throw new HttpError(400, "Bad id"); }
         if (!isId(id)) throw new HttpError(400, "Invalid task id");
+        const p = projectAt(url);
+        if (taskMatch[2] === "runner") {
+          await setRunner(p, id, req);
+          return json(res, 200, { id });
+        }
         await readBody(req);
-        startRun(id);
+        startRun(p, id);
         return json(res, 202, { id });
       }
       if (pathname.startsWith("/api/")) throw new HttpError(404, "Not found");
@@ -221,18 +253,19 @@ export async function startServer(
   });
 
   // Debounced graph events from task file changes. shortcut: any fs.watch event triggers a refetch, no diffing.
-  let watcher: FSWatcher | undefined;
+  const watchers: FSWatcher[] = [];
   let timer: NodeJS.Timeout | undefined;
   await new Promise<void>((ok, fail) => {
     server.once("error", fail);
     server.listen(opts.port ?? 4173, "127.0.0.1", ok);
   });
-  if (!teams) try {
-    watcher = watch(join(root, ".agentgraph", "tasks"), () => {
+  for (const p of projects) try {
+    const watcher = watch(join(p.root, ".agentgraph", "tasks"), () => {
       clearTimeout(timer);
       timer = setTimeout(() => emit({ type: "graph" }), 100);
     });
-    watcher.on("error", () => watcher?.close());
+    watcher.on("error", () => watcher.close());
+    watchers.push(watcher);
   } catch { /* tasks dir missing: no live updates until restart */ }
   const keepalive = setInterval(() => { for (const res of clients) res.write(": keepalive\n\n"); }, 15000);
 
@@ -242,7 +275,7 @@ export async function startServer(
     close: () => new Promise<void>(ok => {
       clearInterval(keepalive);
       clearTimeout(timer);
-      watcher?.close();
+      for (const watcher of watchers) watcher.close();
       for (const res of clients) res.end();
       server.close(() => ok());
       server.closeAllConnections();
