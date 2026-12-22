@@ -29,7 +29,7 @@ flowchart LR
 
 ## Daily work with a team
 
-Use [AgentGraph Teams](docs/teams.md) for a Claude lead, Codex workers and AGY in one project or across multiple trusted Git repositories. Build both bundles with `npm run build` and `npm run build:web`, then run `npm run team -- serve` and open [the team dashboard](http://127.0.0.1:4174/team). Set roles, review assignments, launch independent workers and resume failed jobs in place. The team commands have their own local history and AGY adapter. The Markdown board below remains separate.
+The task canvas and [agent teams](docs/teams.md) share one window, one server and one project list. Choose **Agent teams** in the sidebar for a Claude lead, Codex workers and AGY in one project or across multiple trusted Git repositories. Set roles, review assignments, launch independent workers and resume failed jobs in place. On the canvas, **Delegate to team** turns a task card into a team goal and the card then shows that delegation's status. Team history lives in the Git directory, separate from the Markdown tasks.
 
 ## Quick start
 
@@ -60,18 +60,18 @@ npm run agentgraph -- run demo-catalog --dry-run
 
 Both print the same prompt to standard output. Look for the line `Use UTF-8 CSV with the header` in the final section. The dry run also prints the runner and checkout path to standard error. Neither command creates a checkout or contacts a provider.
 
-### Open the board
+### Open AgentGraph
 
 ```sh
 npm run build:web
 npm run agentgraph -- serve
 ```
 
-Visit [http://127.0.0.1:4173](http://127.0.0.1:4173). Stop the server with **Ctrl+C**. Use `serve --port 4180` if the default port is busy.
+Visit [http://127.0.0.1:4173](http://127.0.0.1:4173). Stop the server with **Ctrl+C**. Use `serve --port 4180` if the default port is busy. To switch between several projects in the same window, list their roots: `serve "D:\work\app" "D:\work\api"`. `team serve` is an older name for the same command.
 
 ### Desktop window (Windows)
 
-Add `--app` (works with `serve` and `team serve`) to open the board in a chromeless Microsoft Edge window instead of a browser tab. Without Edge, it only prints the URL.
+Add `--app` to open AgentGraph in a chromeless Microsoft Edge window instead of a browser tab. Without Edge, it only prints the URL.
 
 ```sh
 npm run agentgraph -- serve --app
@@ -84,7 +84,7 @@ For a double-click launcher, create a shortcut with target `node "<repo>\dist\sr
 
 ## Web board
 
-The board lays out tasks from left to right by dependency depth. Each card shows the runner, status, checklist count, and readiness. A blocked card names the prerequisites it is waiting for.
+The canvas lays out tasks from left to right by dependency depth. Each card shows its agent, status, checklist count, and readiness. A blocked card names the prerequisites it is waiting for. The sidebar switches between the canvas and agent teams, between projects, and opens any delegation.
 
 | To do this | On the board |
 | --- | --- |
@@ -93,6 +93,8 @@ The board lays out tasks from left to right by dependency depth. Each card shows
 | Rearrange the graph | Drag cards, pan, zoom, or choose **Fit view**. Dragged positions reset on reload. |
 | Plan new work | Press **+**, describe the goal, and optionally choose **Adv → Runner override**. Submit with **Plan** or **Ctrl/Cmd+Enter**. **Esc** closes an idle dialog. |
 | Check a run | Watch for **Running**, **Exited OK — review**, or **Failed — details**. Expand a failure to see the diagnostic. |
+| Assign an agent | Pick claude, codex or antigravity on the card. AgentGraph rewrites only the `runner:` line of that task file. Antigravity stays preview-only for **Run**; delegate the task to an AGY team role instead. |
+| Hand a task to the team | Choose **Delegate to team**. The goal opens prefilled with the title and spec for review before **Plan**. The card then links to that delegation and shows its status. |
 
 Edit task content, checklists, and dependencies in your editor. The server watches `.agentgraph/tasks/` and tells the board to reload the graph when files change. The latest run result lives in server memory. Restarting the server clears it and leaves the Markdown intact.
 
@@ -216,7 +218,7 @@ From this repository, prefix each command with `npm run agentgraph --`. Use `npm
 | `run <id> [--dry-run]` | Preview dispatch, including any reason the task is blocked. |
 | `run <id> --execute` | Launch the configured live runner for a ready task. |
 | `plan "<idea>" [--runner <name>]` | Ask Claude to generate task files and optionally override all runner assignments. |
-| `serve [--port N]` | Start the local API and serve the built board. |
+| `serve [project ...] [--port N] [--app]` | Start the local API and serve the canvas and agent teams for each project (default: the current folder). |
 | `worktree create <id>` | Prepare or reuse a clean checkout without launching a runner. |
 | `worktree list` | List registered checkouts matching current task paths and branches. |
 | `worktree remove <id>` | Remove a clean, unlocked checkout and keep its branch. |
@@ -230,7 +232,7 @@ node "/path/to/AgentBoard/dist/src/cli.js" init
 node "/path/to/AgentBoard/dist/src/cli.js" validate
 ```
 
-The working directory controls where AgentGraph reads rules and tasks and resolves worktrees. The HTTP server also looks for `web/dist/` under that directory. To serve the board there, copy the built web bundle to that location.
+The working directory controls where AgentGraph reads rules and tasks and resolves worktrees. The HTTP server always serves the web bundle built in the AgentGraph folder.
 
 ## Planning with Claude
 
@@ -294,7 +296,7 @@ Removal preserves the branch. Git locks the checkout during execution and AgentG
 
 ## Local API
 
-`serve` binds to `127.0.0.1`. Keep it local. The server checks the host and any supplied origin against `localhost` and `127.0.0.1`. There is no account login, and both POST endpoints can invoke external CLIs.
+`serve` binds to `127.0.0.1`. Keep it local. The server checks the host and any supplied origin against `localhost` and `127.0.0.1`. There is no account login, and the plan, run and team endpoints can invoke external CLIs. Task routes take `?project=N`, the index of a project in the `serve` list. It defaults to 0.
 
 | Method and path | Request and response |
 | --- | --- |
@@ -302,6 +304,9 @@ Removal preserves the branch. Git locks the checkout during execution and AgentG
 | `GET /api/events` | Server-sent events named by the JSON `type` field. Refetch the graph on `graph`, `run-start`, or `run-exit`. |
 | `POST /api/plan` | Send `{"idea":"Add CSV export","runner":"codex"}`. Only `idea` is required. Returns `{ created }` with new IDs. One plan can run at a time per server. |
 | `POST /api/tasks/<id>/run` | Send `{}` to start live execution. HTTP 202 with `{ id }` means accepted. Blocked or already running tasks return 409. |
+| `POST /api/tasks/<id>/runner` | Send `{"runner":"codex"}` to assign the task's agent. Running tasks return 409. |
+| `GET /api/team?project=N` | Returns `{ projects, roles, missions }`. Add `&snapshot` for the checkout's branch and changes. A folder without Git returns HTTP 200 with an `error` and no roles. |
+| `POST /api/team` | Send `{ "project": "<root from projects>", "action": { ... } }`. See [the team types](src/teamApi.ts). A `plan` action may carry the canvas `task` ID it came from. |
 
 POST requests require `Content-Type: application/json`. Run events report lifecycle changes. The graph retains up to the last 4,096 characters of successful output in memory. There is no live stdout stream. See [the shared API types](src/api.ts) for payloads, including optional plan images.
 
@@ -311,7 +316,8 @@ POST requests require `Content-Type: application/json`. Run events report lifecy
 
 ```mermaid
 flowchart TD
-    Board["React board"] <-->|"JSON + server-sent events"| Server["Node HTTP server"]
+    Board["React canvas and agent teams"] <-->|"JSON + server-sent events"| Server["Node HTTP server"]
+    Server --> Team["Team lead and workers"]
     Server --> Graph["Task parser and dependency graph"]
     CLI["CLI"] --> Graph
     Files[".agentgraph/tasks/*.md"] --> Graph
@@ -332,7 +338,8 @@ flowchart TD
 | [schema.ts](src/schema.ts) · [parser.ts](src/parser.ts) · [dag.ts](src/dag.ts) | YAML validation, Markdown parsing with markdown-it, checklist counting, and graph ordering |
 | [planner.ts](src/planner.ts) · [context.ts](src/context.ts) | Generate tasks and assemble individual prompts |
 | [dispatcher.ts](src/dispatcher.ts) · [worktrees.ts](src/worktrees.ts) · [runners/](src/runners/) | Check readiness, manage Git checkouts, and invoke processes |
-| [web/src/](web/src/) | React 19, React Flow, track filtering, layout, and planning dialog |
+| [team.ts](src/team.ts) · [teamApi.ts](src/teamApi.ts) | Team roles, delegations, parallel workers and lead review |
+| [web/src/](web/src/) | React 19, React Flow, the app shell, track filtering, layout, planning dialog and agent teams view |
 | [tests/](tests/) | Node test suite with disposable Git repositories and stand-in processes |
 | [docs/](docs/) | [Task contract](docs/task-schema.md) and [canvas design brief](docs/canvas-design.md). The brief includes proposed features. |
 
@@ -356,7 +363,8 @@ To add a runner, implement the [Runner interface](src/runners/types.ts), registe
 | Symptom | What to check |
 | --- | --- |
 | Missing `dist/src/cli.js` or stale commands | Run `npm run build` from the AgentGraph source directory. |
-| “Web UI not built” | Run `npm run build:web` and check that `web/dist/index.html` exists under the server’s working directory. |
+| “Web UI not built” | Run `npm run build:web` in the AgentGraph folder and check that `web/dist/index.html` exists. |
+| Changes do not appear | An older server may still own the port. Close every AgentGraph server window, run `npm run build` and `npm run build:web`, then start `serve` again. |
 | Board stops updating | Run `validate`. Fix the first reported file or cycle. If the task directory was created after server startup, restart the server. |
 | Ready task fails to launch | Check the runner’s live support, executable on `PATH`, authentication, and whether Git has a first commit. |
 | Checkout cannot be reused or removed | Inspect `git worktree list --porcelain` and `git -C ../wt-demo-catalog status --short --ignored`. Mismatched branches, locks, untracked files, and ignored files can prevent cleanup. |
