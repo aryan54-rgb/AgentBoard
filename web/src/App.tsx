@@ -67,7 +67,7 @@ function Board({ project, missions, onDelegate, onOpenMission }: {
     if (!res.ok) {
       const j = await res.json().catch(() => ({}));
       setRunErrors((r) => ({ ...r, [id]: j.error ?? `Refused (${res.status})` }));
-    } else if (action === "runner") void refetch(); // the file watcher may be off
+    } else if (action === "runner") await refetch(); // show the saved agent even if the file watcher is off
   }
 
   const home = useMemo(() => layout(graph.tasks), [graph.tasks]);
@@ -83,7 +83,7 @@ function Board({ project, missions, onDelegate, onOpenMission }: {
       task: t, dimmed: vis.get(t.id) === true, runError: runErrors[t.id],
       mission: missions.find((m) => m.task === t.id), // newest first
       onRun: (id: string) => void post(id, "run", {}),
-      onRunner: (id: string, runner: string) => void post(id, "runner", { runner }),
+      onRunner: (id: string, runner: string) => post(id, "runner", { runner }),
       onDelegate, onOpenMission,
     },
   }));
@@ -156,6 +156,7 @@ export function App() {
   const [mission, setMission] = useState(""); // "" shows the delegation composer
   const [draft, setDraft] = useState<Draft>({ goal: "" });
   const latest = useRef(0);
+  const teamView = useRef<HTMLElement>(null);
 
   const refresh = useCallback(async (full = false) => {
     const seq = ++latest.current;
@@ -183,10 +184,14 @@ export function App() {
     setTeam(undefined); setMission(""); setDraft({ goal: "" }); setProject(i);
   }
   const openMission = (id: string) => { setMission(id); setView("team"); };
+  // The canvas turns inert when the team view opens, so move focus along with the user.
+  const focusTeam = (selector: string) => setTimeout(() => teamView.current?.querySelector<HTMLElement>(selector)?.focus(), 0);
   const delegate = (t: TaskView) => {
     setDraft({ goal: `${t.title}\n\n${t.spec ?? ""}`.trim(), task: t.id });
     openMission("");
+    focusTeam(".composer textarea");
   };
+  const showMission = (id: string) => { openMission(id); focusTeam("h1"); };
   const projects = team?.projects ?? [];
   const missions = team?.missions ?? [];
 
@@ -215,10 +220,10 @@ export function App() {
         {/* Both views stay mounted so canvas positions and in-flight team actions survive switching. */}
         <section className="canvas-view" inert={view !== "canvas"}>
           <ReactFlowProvider key={project}>
-            <Board project={project} missions={missions} onDelegate={delegate} onOpenMission={openMission} />
+            <Board project={project} missions={missions} onDelegate={delegate} onOpenMission={showMission} />
           </ReactFlowProvider>
         </section>
-        <section className="team-view" hidden={view !== "team"}>
+        <section className="team-view" ref={teamView} hidden={view !== "team"}>
           <Teams key={project} data={team} connected={connected} path={projects[project] ?? ""} refresh={refresh}
             mission={mission} select={setMission} draft={draft} setDraft={setDraft} />
         </section>

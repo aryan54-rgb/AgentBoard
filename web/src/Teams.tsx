@@ -48,19 +48,21 @@ export function Teams({ data, connected, path, refresh, mission, select, draft, 
   const lead = data.roles.find(r => r.name === "lead");
   const snap = data.snapshot;
   const disabled = !!busy || !connected;
+  const tooLong = draft.goal.length > 12000; // the server's limit; a delegated spec can exceed it
   return <div className="teams">
       <div className="crumb"><span title={path}>{basename(path)}</span><span>{snap?.branch ?? "Checkout"} · {snap?.head?.slice(0,7)}</span>
         <button onClick={()=>void refresh(true)}>Refresh</button></div>
       {!connected && <p role="alert">Connection lost. Reconnecting…</p>}
       {(error || data.error) && <p role="alert">{error || data.error}</p>}
       {!lead ? null : !m ? <>
-        <h1>Delegate work</h1>
+        <h1 tabIndex={-1}>Delegate work</h1>
         <p>Give {names[lead.provider]} a goal. Review the proposed assignments before any worker starts.</p>
         <div className="composer">
           {draft.task && <small>From canvas task <code>{draft.task}</code> <button onClick={()=>setDraft({goal:draft.goal})}>Unlink</button></small>}
-          <textarea aria-label="Project goal" placeholder="What should the team build or investigate?" maxLength={12000} value={draft.goal} onChange={e=>setDraft({...draft,goal:e.target.value})} disabled={busy==="plan"}/>
+          <textarea aria-label="Project goal" aria-invalid={tooLong} aria-describedby={tooLong ? "goal-length" : undefined} placeholder="What should the team build or investigate?" value={draft.goal} onChange={e=>setDraft({...draft,goal:e.target.value})} disabled={busy==="plan"}/>
           <div className="line"><span><Mark provider={lead.provider}/>{names[lead.provider]} · Lead</span>
-          <button className="go" disabled={disabled || !draft.goal.trim()} onClick={()=>void act({type:"plan",goal:draft.goal,...(draft.task?{task:draft.task}:{})})}>{busy==="plan"?"Planning…":"Plan with "+names[lead.provider]}</button></div>
+          {tooLong && <span id="goal-length" role="alert">{draft.goal.length.toLocaleString()} of 12,000 characters. Shorten the goal to plan.</span>}
+          <button className="go" disabled={disabled || tooLong || !draft.goal.trim()} onClick={()=>void act({type:"plan",goal:draft.goal,...(draft.task?{task:draft.task}:{})})}>{busy==="plan"?"Planning…":"Plan with "+names[lead.provider]}</button></div>
         </div>
         <small>Planning uses provider quota and may share project context. Workers start from committed files only.</small>
         {snap && <details><summary>{snap.total ? snap.total+" local changes excluded from worker checkouts" : "Clean checkout"} · Recent commits</summary>
@@ -71,7 +73,7 @@ export function Teams({ data, connected, path, refresh, mission, select, draft, 
           <span><strong>{r.name}</strong><small>{r.instructions}</small></span><span>{names[r.provider]}　›</span></button>)}
         <button className="add" onClick={()=>setEdit({name:"",provider:"codex",instructions:""})}>＋ Add role</button>
       </> : <>
-        <h1>{m.goal}</h1>
+        <h1 tabIndex={-1}>{m.goal}</h1>
         <p>{m.status} · {m.id} · Base {m.base.slice(0,8)}{m.task && " · Canvas task " + m.task}{m.external && " · Submitted from terminal"}</p>
         <details><summary><Mark provider={m.lead.provider}/>{names[m.lead.provider]} · Lead</summary><p>{m.lead.instructions}</p></details>
         {m.error && <p role="alert">{m.error}</p>}
