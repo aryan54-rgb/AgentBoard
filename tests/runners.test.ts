@@ -36,6 +36,12 @@ test("CLI runs in the selected worktree and delivers arbitrary text only on stdi
   }
 });
 
+test("a prompt-as-argument CLI gets the exact text as its last argument and empty stdin", async () => {
+  const script = 'console.log(JSON.stringify({stdin: require("node:fs").readFileSync(0, "utf8"), last: process.argv.at(-1)}))';
+  const probe = new CliRunner(process.execPath, ["-e", script, "--", "-p"], true);
+  assert.deepEqual(JSON.parse(await probe.run({ cwd: process.cwd(), prompt })), { stdin: "", last: prompt });
+});
+
 test("nonzero exits report the code and stderr even if stdin closes early", async () => {
   const failure = new CliRunner(process.execPath, [
     "-e", 'require("node:fs").writeSync(2, "runner unavailable"); process.exit(7)',
