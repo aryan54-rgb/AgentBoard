@@ -10,9 +10,11 @@ import { TaskNode, type CardNode } from "./TaskNode";
 import { NewTaskDialog } from "./NewTaskDialog";
 import { basename, Teams, type Draft, type TeamData } from "./Teams";
 
+import { Monitor } from "./Monitor";
+
 const nodeTypes = { task: TaskNode };
 type Pos = { x: number; y: number };
-type View = "canvas" | "team";
+type View = "canvas" | "team" | "monitor";
 
 function Board({ project, missions, onDelegate, onOpenMission }: {
   project: number;
@@ -150,7 +152,8 @@ function Board({ project, missions, onDelegate, onOpenMission }: {
 /** The one AgentGraph window: projects and views on the left, the task canvas or agent teams on the right. */
 export function App() {
   const [project, setProject] = useState(0);
-  const [view, setView] = useState<View>(location.pathname === "/team" ? "team" : "canvas");
+  const [view, setView] = useState<View>(location.pathname === "/monitor" ? "monitor" : location.pathname === "/team" ? "team" : "canvas");
+  const [demo, setDemo] = useState(location.pathname === "/monitor" && location.search === "?demo");
   const [team, setTeam] = useState<TeamData>();
   const [connected, setConnected] = useState(true);
   const [mission, setMission] = useState(""); // "" shows the delegation composer
@@ -176,14 +179,14 @@ export function App() {
     return () => { clearInterval(timer); latest.current++; };
   }, [refresh]);
 
-  useEffect(() => { history.replaceState(null, "", view === "team" ? "/team" : "/"); }, [view]);
+  useEffect(() => { history.replaceState(null, "", view === "canvas" ? "/" : "/" + view + (view === "monitor" && demo ? "?demo" : "")); }, [view, demo]);
 
   function switchTo(i: number) {
     if (project === i) return;
     latest.current++;
-    setTeam(undefined); setMission(""); setDraft({ goal: "" }); setProject(i);
+    setDemo(false); setTeam(undefined); setMission(""); setDraft({ goal: "" }); setProject(i);
   }
-  const openMission = (id: string) => { setMission(id); setView("team"); };
+  const openMission = (id: string) => { setDemo(false); setMission(id); setView("team"); };
   // The canvas turns inert when the team view opens, so move focus along with the user.
   const focusTeam = (selector: string) => setTimeout(() => teamView.current?.querySelector<HTMLElement>(selector)?.focus(), 0);
   const delegate = (t: TaskView) => {
@@ -203,6 +206,7 @@ export function App() {
           AgentGraph
         </div>
         <nav aria-label="Views">
+          <button className={view === "monitor" ? "chosen" : ""} aria-current={view === "monitor" ? "page" : undefined} onClick={() => setView("monitor")}>Agent monitor</button>
           <button className={view === "canvas" ? "chosen" : ""} aria-current={view === "canvas" ? "page" : undefined} onClick={() => setView("canvas")}>Task canvas</button>
           <button className={view === "team" ? "chosen" : ""} aria-current={view === "team" ? "page" : undefined} onClick={() => setView("team")}>Agent teams</button>
         </nav>
@@ -227,6 +231,7 @@ export function App() {
           <Teams key={project} data={team} connected={connected} path={projects[project] ?? ""} refresh={refresh}
             mission={mission} select={setMission} draft={draft} setDraft={setDraft} />
         </section>
+        {view === "monitor" && <Monitor key={project} missions={missions} initial={demo ? "demo" : mission} setDemo={setDemo} connected={connected} loaded={!!team} error={team?.error} open={showMission} />}
       </main>
     </div>
   );
